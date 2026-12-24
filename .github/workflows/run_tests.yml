@@ -32,7 +32,24 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $Output -match "has the following vulnerable packages") { exit 1 }
 
       - name: Test server
-        run: dotnet test Tests/Server.Tests/Server.Tests.csproj --no-build
+        run: dotnet test Tests/Server.Tests/Server.Tests.csproj --no-build --logger trx --results-directory TestResults
 
       - name: Test shared
-        run: dotnet test Tests/Shared.Tests/Shared.Tests.csproj --no-build
+        if: ${{ !cancelled() }}
+        run: dotnet test Tests/Shared.Tests/Shared.Tests.csproj --no-build --logger trx --results-directory TestResults
+
+      # Shows each failed test on the run's summary page.
+      - name: Report failed tests
+        if: ${{ failure() }}
+        shell: pwsh
+        run: |
+          foreach ($File in Get-ChildItem TestResults -Filter *.trx -Recurse) {
+            $Results = ([xml](Get-Content $File -Raw)).TestRun.Results.UnitTestResult
+            foreach ($Test in $Results | Where-Object outcome -eq "Failed") {
+              $Info = $Test.Output.ErrorInfo
+              $Text = "$($Info.Message)`n$($Info.StackTrace)"
+              $Text = $Text.Substring(0, [Math]::Min(1500, $Text.Length))
+              $Text = $Text.Replace("%", "%25").Replace("`r", "").Replace("`n", "%0A")
+              Write-Host "::error title=$($Test.testName)::$Text"
+            }
+          }

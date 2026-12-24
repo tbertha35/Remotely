@@ -70,7 +70,7 @@ else
     private bool _registrationEnabled;
 
     [SupplyParameterFromForm]
-    private InputModel Input { get; set; } = new();
+    private InputModel Input { get; set; } = default!;
 
     [SupplyParameterFromQuery]
     private string? ReturnUrl { get; set; }
@@ -79,6 +79,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Input ??= new();
         _registrationEnabled = await IsRegistrationEnabled();
         await base.OnInitializedAsync();
     }
