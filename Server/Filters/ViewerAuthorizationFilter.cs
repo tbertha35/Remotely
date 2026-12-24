@@ -29,11 +29,6 @@ public class ViewerAuthorizer(
 
         if (httpContext.User.Identity?.IsAuthenticated == true)
         {
-            if (!settings.Require2FA)
-            {
-                return true;
-            }
-
             var userResult = await _dataService.GetUserByName($"{httpContext.User.Identity.Name}");
             return userResult.IsSuccess && userResult.Value.TwoFactorEnabled;
         }

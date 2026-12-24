@@ -72,6 +72,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
     private readonly ILogger<CircuitConnection> _logger;
     private readonly IAgentHubSessionCache _agentSessionCache;
     private readonly IMessenger _messenger;
+    private readonly IStepUpService _stepUp;
     private readonly IToastService _toastService;
     private RemotelyUser? _user;
 
@@ -86,6 +87,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         IRemoteControlSessionCache remoteControlSessionCache,
         IAgentHubSessionCache agentSessionCache,
         IMessenger messenger,
+        IStepUpService stepUp,
         ILogger<CircuitConnection> logger)
     {
         _dataService = dataService;
@@ -98,6 +100,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         _remoteControlSessionCache = remoteControlSessionCache;
         _agentSessionCache = agentSessionCache;
         _messenger = messenger;
+        _stepUp = stepUp;
         _logger = logger;
     }
 
@@ -129,6 +132,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public async Task ExecuteCommandOnAgent(ScriptingShell shell, string command, string[] deviceIDs)
     {
+        if (!_stepUp.Require())
+        {
+            return;
+        }
+
         deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
         _logger.LogInformation("Command executed by {username}.  Shell: {shell}.  Command: {command}.  Devices: {deviceIds}",
               User.UserName,
@@ -157,6 +165,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public Task GetPowerShellCompletions(string inputText, int currentIndex, CompletionIntent intent, bool? forward)
     {
+        if (!_stepUp.Require())
+        {
+            return Task.CompletedTask;
+        }
+
         var device = _cardStore.SelectedDevices.FirstOrDefault();
         if (device is null)
         {
@@ -317,6 +330,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         ScriptInputType scriptInputType,
         bool runAsHostedService)
     {
+        if (!runAsHostedService && !_stepUp.Require())
+        {
+            return;
+        }
+
         var username = string.Empty;
         if (runAsHostedService)
         {

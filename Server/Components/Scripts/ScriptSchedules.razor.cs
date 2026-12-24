@@ -36,6 +36,9 @@ public partial class ScriptSchedules : AuthComponentBase
     private ScriptsPage ParentPage { get; set; } = null!;
 
     [Inject]
+    private IStepUpService StepUp { get; init; } = null!;
+
+    [Inject]
     private IDataService DataService { get; set; } = null!;
 
     [Inject]
@@ -102,6 +105,11 @@ public partial class ScriptSchedules : AuthComponentBase
 
     private async Task DeleteSelectedSchedule()
     {
+        if (!StepUp.Require())
+        {
+            return;
+        }
+
         try
         {
             if (!CanDeleteSchedule)
@@ -163,6 +171,11 @@ public partial class ScriptSchedules : AuthComponentBase
     private async Task OnValidSubmit(EditContext context)
     {
         EnsureUserSet();
+
+        if (!StepUp.Require())
+        {
+            return;
+        }
 
         if (_selectedSchedule is null)
         {

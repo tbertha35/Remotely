@@ -1,4 +1,5 @@
 using MessagePack;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +8,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Remotely.Server.Models;
 using Remotely.Server.Services;
 using Remotely.Shared;
+using Remotely.Shared.Entities;
 using Remotely.Shared.Models.Dtos;
 using Remotely.Shared.Primitives;
 using System;
@@ -225,15 +227,63 @@ public class SecurityTests
     }
 
     [TestMethod]
-    public async Task Http_Required2faAppliesToDownloads()
+    public async Task Http_AccountsWithout2faAreBlocked()
     {
         using var client = _server.CreateHttpClient();
         await Login(client, TestServerFactory.Password);
-        await _server.UpdateSettings(x => x.Require2FA = true);
-        foreach (var url in new[] { "/api/ScriptResults", "/api/ServerLogs/Download" })
+        foreach (var url in new[] { "/api/ScriptResults", "/api/ServerLogs/Download", "/Viewer" })
         {
             Assert.AreNotEqual(HttpStatusCode.OK, (await client.GetAsync(url)).StatusCode, url);
         }
+        Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync("/Account/Manage/EnableAuthenticator")).StatusCode);
+    }
+
+    [TestMethod]
+    public async Task Account_EnablingAuthenticatorKeepsUserSignedIn()
+    {
+        const string url = "/Account/Manage/EnableAuthenticator";
+        using var client = _server.CreateHttpClient();
+        await Login(client, TestServerFactory.Password);
+        await client.GetAsync(url);
+        var response = await TestServerFactory.PostForm(client, url, new()
+        {
+            ["Input.Code"] = Totp.GetCode(await GetAuthenticatorKey())
+        });
+
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.IsTrue(response.Headers.Contains("Set-Cookie"));
+        StringAssert.Contains(await response.Content.ReadAsStringAsync(), "<code class=\"recovery-code\">");
+        Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync("/api/ScriptResults")).StatusCode);
+    }
+
+    [TestMethod]
+    public async Task Account_AuthenticatorIsProtectedOnceEnabled()
+    {
+        using var client = _server.CreateHttpClient();
+        var key = await _server.EnableAdmin2fa();
+        await LoginWith2fa(client, key);
+
+        // The key isn't shown again.
+        Assert.AreEqual(HttpStatusCode.Redirect, (await client.GetAsync("/Account/Manage/EnableAuthenticator")).StatusCode);
+
+        foreach (var url in new[] { "/Account/Manage/ResetAuthenticator", "/Account/Manage/GenerateRecoveryCodes" })
+        {
+            foreach (var code in new[] { "", Totp.GetWrongCode(key) })
+            {
+                var response = await TestServerFactory.PostForm(client, url, new() { ["Input.Code"] = code });
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, url);
+                Assert.IsFalse((await response.Content.ReadAsStringAsync()).Contains("<code class=\"recovery-code\">"), url);
+            }
+        }
+        Assert.AreEqual(key, await GetAuthenticatorKey());
+
+        var generated = await TestServerFactory.PostForm(
+            client, "/Account/Manage/GenerateRecoveryCodes", new() { ["Input.Code"] = Totp.GetCode(key) });
+        StringAssert.Contains(await generated.Content.ReadAsStringAsync(), "<code class=\"recovery-code\">");
+
+        await TestServerFactory.PostForm(
+            client, "/Account/Manage/ResetAuthenticator", new() { ["Input.Code"] = Totp.GetCode(key) });
+        Assert.AreNotEqual(key, await GetAuthenticatorKey());
     }
 
     [TestMethod]
@@ -300,7 +350,7 @@ public class SecurityTests
     public async Task Viewer_IsDisconnectedWhenAccessChanges()
     {
         using var client = _server.CreateHttpClient();
-        var login = await Login(client, TestServerFactory.Password);
+        var login = await LoginWith2fa(client, await _server.EnableAdmin2fa());
         var cookies = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(x => x.Split(';')[0]));
         await using var viewer = _server.CreateHub("/hubs/viewer", cookies);
         await viewer.StartAsync();
@@ -446,7 +496,7 @@ public class SecurityTests
     public async Task Http_AdminCanDownloadScriptHistory()
     {
         using var client = _server.CreateHttpClient();
-        await Login(client, TestServerFactory.Password);
+        await LoginWith2fa(client, await _server.EnableAdmin2fa());
         Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync("/api/ScriptResults")).StatusCode);
     }
 
@@ -470,6 +520,24 @@ public class SecurityTests
             ["Input.Email"] = TestServerFactory.Email,
             ["Input.Password"] = password
         });
+
+    private static async Task<System.Net.Http.HttpResponseMessage> LoginWith2fa(System.Net.Http.HttpClient client, string key)
+    {
+        await Login(client, TestServerFactory.Password);
+        var response = await TestServerFactory.PostForm(client, "/Account/LoginWith2fa", new()
+        {
+            ["Input.TwoFactorCode"] = Totp.GetCode(key)
+        });
+        Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
+        return response;
+    }
+
+    private async Task<string> GetAuthenticatorKey()
+    {
+        using var scope = _server.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RemotelyUser>>();
+        return (await userManager.GetAuthenticatorKeyAsync((await userManager.FindByNameAsync(TestServerFactory.Email))!))!;
+    }
 
     private Task<bool> CameOnline(HubConnection hub, string id, string secret) =>
         hub.InvokeAsync<bool>("DeviceCameOnline", Device(id, secret));

@@ -18,6 +18,7 @@
     </div>
 
     <div class="terminal-body border border-secondary bg-dark">
+        <StepUpGate OnFirstUnlocked="HandleUnlocked">
         <div @ref="_terminalWindow" class="terminal-window px-2 py-1">
             
             @foreach (var line in TerminalStore.TerminalLines)
@@ -59,6 +60,6 @@
                 </div>
             </div>
         </div>
-
+        </StepUpGate>
     </div>
 </div>

@@ -18,6 +18,7 @@ public partial class Terminal : AuthComponentBase, IDisposable
     private string? _inputText;
 
     private string? _lastCompletionInput;
+    private bool _isUnlocked;
     private int _lastCursorIndex;
     private ScriptingShell _shell;
 
@@ -61,6 +62,11 @@ public partial class Terminal : AuthComponentBase, IDisposable
         {
             EnsureUserSet();
 
+            if (!StepUp.Require())
+            {
+                return;
+            }
+
             var scriptRun = new ScriptRun
             {
                 OrganizationID = User.OrganizationID,
@@ -80,19 +86,13 @@ public partial class Terminal : AuthComponentBase, IDisposable
         });
 
     [Inject]
+    private IStepUpService StepUp { get; init; } = null!;
+
+    [Inject]
     private ITerminalStore TerminalStore { get; init; } = null!;
     [Inject]
     private IToastService ToastService { get; init; } = null!;
 
-
-    protected override Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            JsInterop.PreventTabOut(_terminalInput);
-        }
-        return base.OnAfterRenderAsync(firstRender);
-    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -168,6 +168,11 @@ public partial class Terminal : AuthComponentBase, IDisposable
                 ToastService.ShowToast("You must select at least one device.", classString: "bg-warning");
                 return;
             }
+            if (!StepUp.Require())
+            {
+                return;
+            }
+
             CircuitConnection.ExecuteCommandOnAgent(_shell, InputText, devices);
             TerminalStore.AddTerminalHistory(InputText);
             InputText = string.Empty;
@@ -273,6 +278,13 @@ public partial class Terminal : AuthComponentBase, IDisposable
     {
         EnsureUserSet();
 
+        if (!StepUp.Require())
+        {
+            // The prompt is in the terminal.
+            _terminalOpenClass = "open";
+            return;
+        }
+
         var quickScripts = await DataService.GetQuickScripts(User.Id);
         if (quickScripts.Count == 0)
         {
@@ -323,8 +335,12 @@ public partial class Terminal : AuthComponentBase, IDisposable
     private async void TerminalStore_TerminalLinesChanged(object? sender, EventArgs e)
     {
         await InvokeAsync(StateHasChanged);
-        JsInterop.ScrollToEnd(_terminalWindow);
+        if (_isUnlocked)
+        {
+            JsInterop.ScrollToEnd(_terminalWindow);
+        }
     }
+
     private void ToggleTerminalOpen()
     {
         if (string.IsNullOrWhiteSpace(_terminalOpenClass))
@@ -336,6 +352,14 @@ public partial class Terminal : AuthComponentBase, IDisposable
             _terminalOpenClass = string.Empty;
         }
     }
+
+    private void HandleUnlocked()
+    {
+        _isUnlocked = true;
+        JsInterop.PreventTabOut(_terminalInput);
+        JsInterop.ScrollToEnd(_terminalWindow);
+    }
+
     private bool TryMatchShellShortcuts()
     {
         EnsureUserSet();

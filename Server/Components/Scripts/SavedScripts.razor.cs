@@ -20,6 +20,9 @@ public partial class SavedScripts : AuthComponentBase
     private string _environmentVarsShowClass = string.Empty;
 
     [Inject]
+    private IStepUpService StepUp { get; init; } = null!;
+
+    [Inject]
     public IDataService DataService { get; set; } = null!;
 
     [Inject]
@@ -77,6 +80,11 @@ public partial class SavedScripts : AuthComponentBase
     {
         EnsureUserSet();
 
+        if (!StepUp.Require())
+        {
+            return;
+        }
+
         if (_selectedScript is null)
         {
             return;
@@ -104,6 +112,11 @@ public partial class SavedScripts : AuthComponentBase
 
     private async Task DeleteSelectedScript()
     {
+        if (!StepUp.Require())
+        {
+            return;
+        }
+
         try
         {
             if (!CanDeleteScript)

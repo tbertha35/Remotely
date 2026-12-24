@@ -20,7 +20,6 @@ public class SettingsModel
     public bool RedirectToHttps { get; set; } = true;
     public bool RemoteControlNotifyUser { get; set; } = true;
     public bool RemoteControlRequiresAuthentication { get; set; } = true;
-    public bool Require2FA { get; set; }
     public string ServerUrl { get; set; } = string.Empty;
     public bool SmtpCheckCertificateRevocation { get; set; } = true;
     public string SmtpDisplayName { get; set; } = string.Empty;

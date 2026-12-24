@@ -269,6 +269,7 @@ services.AddScoped<CircuitHandler, AccessChangeCircuitHandler>();
 services.AddSingleton<IEnrollmentCodeService, EnrollmentCodeService>();
 services.AddTransient<IPublicUrlProvider, PublicUrlProvider>();
 services.AddScoped<IAuthService, AuthService>();
+services.AddScoped<IStepUpService, StepUpService>();
 services.AddScoped<ISelectedCardsStore, SelectedCardsStore>();
 services.AddScoped<IExpiringTokenService, ExpiringTokenService>();
 services.AddScoped<IScriptScheduleDispatcher, ScriptScheduleDispatcher>();

@@ -1,0 +1,93 @@
+@implements IDisposable
+@inject IStepUpService StepUp
+
+@if (!StepUp.IsVerified)
+{
+    <div class="p-3" style="max-width: 400px">
+        <h5>Authenticator code required</h5>
+        <p>Enter the code from your authenticator app to use the terminal and scripts.</p>
+        <form @onsubmit="Submit">
+            <div class="input-group">
+                <input @bind="_code"
+                       class="form-control"
+                       inputmode="numeric"
+                       autocomplete="one-time-code"
+                       aria-label="Authenticator code"
+                       placeholder="6-digit code" />
+                <button type="submit" class="btn btn-primary" disabled="@_isBusy">Unlock</button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <div class="text-danger mt-2" role="alert">@_error</div>
+            }
+        </form>
+    </div>
+}
+
+@* Once it's been unlocked, only hide the content, so locking it again doesn't lose unsaved work. *@
+@if (_wasUnlocked || StepUp.IsVerified)
+{
+    <div style="display: @(StepUp.IsVerified ? "contents" : "none")">
+        @ChildContent
+    </div>
+}
+
+@code {
+    private string? _code;
+    private string? _error;
+    private bool _isBusy;
+    private bool _wasUnlocked;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Invoked after the content is rendered for the first time.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnFirstUnlocked { get; set; }
+
+    public void Dispose()
+    {
+        StepUp.CodeRequired -= HandleCodeRequired;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_wasUnlocked && StepUp.IsVerified)
+        {
+            _wasUnlocked = true;
+            await OnFirstUnlocked.InvokeAsync();
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        StepUp.CodeRequired += HandleCodeRequired;
+    }
+
+    private void HandleCodeRequired(object? sender, EventArgs e)
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task Submit()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        try
+        {
+            var result = await StepUp.Verify(_code);
+            _error = result.IsSuccess ? null : result.Reason;
+            _code = null;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}

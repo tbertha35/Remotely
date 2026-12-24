@@ -10,6 +10,7 @@
 @using QRCoder.Extensions;
 
 @inject UserManager<RemotelyUser> UserManager
+@inject SignInManager<RemotelyUser> SignInManager
 @inject IdentityUserAccessor UserAccessor
 @inject UrlEncoder UrlEncoder
 @inject IdentityRedirectManager RedirectManager
@@ -97,6 +98,13 @@ else
         Input ??= new();
         user = await UserAccessor.GetRequiredUserAsync(HttpContext);
 
+        if (await UserManager.GetTwoFactorEnabledAsync(user))
+        {
+            // This page shows the key, which would let anyone using this
+            // session make their own codes.  It has to be reset first.
+            RedirectManager.RedirectTo("Account/Manage/TwoFactorAuthentication");
+        }
+
         await LoadSharedKeyAndQrCodeUriAsync(user);
     }
 
@@ -124,7 +132,11 @@ else
         {
             recoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
         }
-        else
+
+        // Enabling 2FA signs out the user's sessions, so renew this one.
+        await SignInManager.RefreshSignInAsync(user);
+
+        if (recoveryCodes is null)
         {
             RedirectManager.RedirectToWithStatus("Account/Manage/TwoFactorAuthentication", message, HttpContext);
         }

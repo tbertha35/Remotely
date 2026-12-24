@@ -11,9 +11,8 @@ public class TwoFactorRequiredHandler(
 {
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, TwoFactorRequiredRequirement requirement)
     {
-        var settings = await _dataService.GetSettings();
         if (context.User?.Identity is { } identity &&
-            IsTwoFactorRequired(identity, settings))
+            IsTwoFactorRequired(identity))
         {
             var userResult = await _dataService.GetUserByName(identity.Name!);
 
@@ -27,7 +26,7 @@ public class TwoFactorRequiredHandler(
         context.Succeed(requirement);
     }
 
-    private bool IsTwoFactorRequired(IIdentity identity, SettingsModel settings)
+    private bool IsTwoFactorRequired(IIdentity identity)
     {
         // Account management pages are exempt since they're required
         // to set up 2FA.
@@ -38,7 +37,6 @@ public class TwoFactorRequiredHandler(
         }
 
         return 
-            settings.Require2FA &&
             identity.IsAuthenticated &&
             identity.Name is not null;
     }

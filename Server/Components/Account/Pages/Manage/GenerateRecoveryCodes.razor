@@ -1,6 +1,8 @@
 ﻿@page "/Account/Manage/GenerateRecoveryCodes"
 
+@using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Identity
+@using Remotely.Server.Extensions
 @using Remotely.Server.Data
 
 @inject UserManager<RemotelyUser> UserManager
@@ -16,6 +18,7 @@
 }
 else
 {
+    <StatusMessage Message="@message" />
     <h3>Generate two-factor authentication (2FA) recovery codes</h3>
     <div class="alert alert-warning" role="alert">
         <p>
@@ -31,10 +34,15 @@ else
         </p>
     </div>
     <div>
-        <form @formname="generate-recovery-codes" @onsubmit="OnSubmitAsync" method="post">
-            <AntiforgeryToken />
+        <EditForm Model="Input" FormName="generate-recovery-codes" OnValidSubmit="OnSubmitAsync" method="post">
+            <DataAnnotationsValidator />
+            <div class="mb-3" style="max-width: 400px">
+                <label for="code" class="form-label">Authenticator code, or a recovery code</label>
+                <InputText id="code" @bind-Value="Input.Code" class="form-control" autocomplete="off" />
+                <ValidationMessage For="() => Input.Code" class="text-danger" />
+            </div>
             <button class="btn btn-danger" type="submit">Generate Recovery Codes</button>
-        </form>
+        </EditForm>
     </div>
 }
 
@@ -46,8 +54,12 @@ else
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
 
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
+        Input ??= new();
         user = await UserAccessor.GetRequiredUserAsync(HttpContext);
 
         var isTwoFactorEnabled = await UserManager.GetTwoFactorEnabledAsync(user);
@@ -59,10 +71,24 @@ else
 
     private async Task OnSubmitAsync()
     {
+        var result = await UserManager.VerifyAuthenticatorCode(user, Input.Code, allowRecoveryCode: true);
+        if (!result.IsSuccess)
+        {
+            message = $"Error: {result.Reason}";
+            return;
+        }
+
         var userId = await UserManager.GetUserIdAsync(user);
         recoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
         message = "You have generated new recovery codes.";
 
         Logger.LogInformation("User with ID '{UserId}' has generated new 2FA recovery codes.", userId);
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [StringLength(20)]
+        public string Code { get; set; } = "";
     }
 }

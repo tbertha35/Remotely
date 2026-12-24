@@ -117,6 +117,19 @@ public class TestServerFactory : WebApplicationFactory<Program>
         return user.Value!.OrganizationID;
     }
 
+    /// <summary>
+    /// Sets up 2FA for the admin and returns the authenticator key.
+    /// </summary>
+    public async Task<string> EnableAdmin2fa()
+    {
+        using var scope = Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RemotelyUser>>();
+        var user = (await userManager.FindByNameAsync(Email))!;
+        await userManager.ResetAuthenticatorKeyAsync(user);
+        await userManager.SetTwoFactorEnabledAsync(user, true);
+        return (await userManager.GetAuthenticatorKeyAsync(user))!;
+    }
+
     public static async Task<HttpResponseMessage> PostForm(HttpClient client, string url, Dictionary<string, string> fields)
     {
         // Blazor's static forms need the antiforgery token and handler name from the page.

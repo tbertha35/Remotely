@@ -44,30 +44,21 @@ public class KeyboardMouseInputWin(
         {
             try
             {
-                try
+                if (!TryCreateKeyInput(key, true, out var input))
                 {
-                    if (!ConvertJavaScriptKeyToVirtualKey(key, out var vk))
-                    {
-                        _logger.LogWarning("Unable to simulate key input {key}.", key);
-                        return;
-                    };
-
-
-                    var input = CreateKeyboardInput(vk.Value, true);
-                    var sent = SendInput(1, [input], INPUT.Size);
-                    if (sent == 0)
-                    {
-                        _logger.LogWarning(
-                            "Failed to send input for key {Key}.  Last Win32 Error: {Win32Error}",
-                            key,
-                            Marshal.GetLastPInvokeError());
-                    }
-
+                    _logger.LogWarning("Unable to simulate key input {key}.", key);
+                    return;
                 }
-                catch (Exception ex)
+
+                var sent = SendInput(1, [input.Value], INPUT.Size);
+                if (sent == 0)
                 {
-                    _logger.LogError(ex, "Error while sending key up.");
+                    _logger.LogWarning(
+                        "Failed to send input for key {Key}.  Last Win32 Error: {Win32Error}",
+                        key,
+                        Marshal.GetLastPInvokeError());
                 }
+
             }
             catch (Exception ex)
             {
@@ -82,15 +73,13 @@ public class KeyboardMouseInputWin(
         {
             try
             {
-                if (!ConvertJavaScriptKeyToVirtualKey(key, out var vk))
+                if (!TryCreateKeyInput(key, false, out var input))
                 {
                     _logger.LogWarning("Unable to simulate key input {key}.", key);
                     return;
-                };
+                }
 
-
-                var input = CreateKeyboardInput(vk.Value, false);
-                var sent = SendInput(1, [input], INPUT.Size);
+                var sent = SendInput(1, [input.Value], INPUT.Size);
                 if (sent == 0)
                 {
                     _logger.LogWarning(
@@ -259,31 +248,23 @@ public class KeyboardMouseInputWin(
         {
             try
             {
-                foreach (var character in transferText)
+                var layout = KeyMapper.GetForegroundLayout();
+
+                foreach (var character in transferText.ReplaceLineEndings("\n"))
                 {
-                    var keyCode = Convert.ToUInt16(character);
-
-                    var keyDown = CreateKeyboardInput(keyCode, true);
-                    var result = SendInput(1, [keyDown], INPUT.Size);
-                    if (result != 1)
+                    foreach (var input in CreateCharacterInputs(character, layout))
                     {
-                        _logger.LogWarning(
-                            "Send text failed. Failed to simulate input for character {Character}.",
-                            character);
-                        break;
+                        if (SendInput(1, [input], INPUT.Size) != 1)
+                        {
+                            // Don't log the character, since the text could be a password.
+                            _logger.LogWarning(
+                                "Failed to simulate typing the text.  Last Win32 Error: {Win32Error}",
+                                Marshal.GetLastPInvokeError());
+                            SendInput(1, [CreateKeyboardInput(VirtualKey.SHIFT, false)], INPUT.Size);
+                            return;
+                        }
+                        Thread.Sleep(1);
                     }
-
-                    var keyUp = CreateKeyboardInput(keyCode, false);
-                    result = SendInput(1, [keyUp], INPUT.Size);
-                    if (result != 1)
-                    {
-                        _logger.LogWarning(
-                            "Send text failed. Failed to simulate input for character {Character}.",
-                            character);
-                        break;
-                    }
-
-                    Thread.Sleep(1);
                 }
             }
             catch (Exception ex)
@@ -344,13 +325,53 @@ public class KeyboardMouseInputWin(
         });
     }
 
+    /// <summary>
+    /// Types the character with regular key presses when possible.  Remote desktop
+    /// clients and some games don't support Unicode input.
+    /// </summary>
+    private static IEnumerable<INPUT> CreateCharacterInputs(char character, nint layout)
+    {
+        var needsShift = false;
+        VirtualKey key;
+
+        switch (character)
+        {
+            case '\n':
+                key = VirtualKey.RETURN;
+                break;
+            case '\t':
+                key = VirtualKey.TAB;
+                break;
+            default:
+                var isCapsLockOn = GetKeyPressState(VirtualKey.CAPITAL).Toggled;
+                if (!KeyMapper.TryGetKeystroke(character, layout, isCapsLockOn, out key, out needsShift))
+                {
+                    yield return CreateKeyboardInput(character, true);
+                    yield return CreateKeyboardInput(character, false);
+                    yield break;
+                }
+                break;
+        }
+
+        if (needsShift)
+        {
+            yield return CreateKeyboardInput(VirtualKey.SHIFT, true);
+        }
+        yield return CreateKeyboardInput(key, true);
+        yield return CreateKeyboardInput(key, false);
+        if (needsShift)
+        {
+            yield return CreateKeyboardInput(VirtualKey.SHIFT, false);
+        }
+    }
+
     private static INPUT CreateKeyboardInput(
         VirtualKey virtualKey,
         bool isPressed)
     {
         KEYEVENTF flags = 0;
 
-        if (IsExtendedKey(virtualKey))
+        if (KeyMapper.IsExtendedKey(virtualKey))
         {
             flags |= KEYEVENTF.EXTENDEDKEY;
         }
@@ -368,7 +389,7 @@ public class KeyboardMouseInputWin(
                 ki = new KEYBDINPUT()
                 {
                     wVk = virtualKey,
-                    wScan = (ushort)MapVirtualKeyEx((uint)virtualKey, VkMapType.MAPVK_VK_TO_VSC_EX, GetKeyboardLayout((uint)Environment.CurrentManagedThreadId)),
+                    wScan = KeyMapper.GetScanCode(virtualKey, KeyMapper.GetForegroundLayout()),
                     dwExtraInfo = GetMessageExtraInfo(),
                     dwFlags = flags,
                     time = 0
@@ -417,35 +438,7 @@ public class KeyboardMouseInputWin(
         return (pressed, toggled);
     }
 
-    private static bool IsExtendedKey(VirtualKey virtualKey)
-    {
-        return virtualKey switch
-        {
-            VirtualKey.SHIFT or
-            VirtualKey.CONTROL or
-            VirtualKey.MENU or
-            VirtualKey.RCONTROL or
-            VirtualKey.RMENU or
-            VirtualKey.INSERT or
-            VirtualKey.DELETE or
-            VirtualKey.HOME or
-            VirtualKey.END or
-            VirtualKey.PRIOR or
-            VirtualKey.NEXT or
-            VirtualKey.LEFT or
-            VirtualKey.RIGHT or
-            VirtualKey.UP or
-            VirtualKey.DOWN or
-            VirtualKey.NUMLOCK or
-            VirtualKey.CANCEL or
-            VirtualKey.DIVIDE or
-            VirtualKey.SNAPSHOT or
-            VirtualKey.RETURN => true,
-            _ => false
-        };
-    }
-
-    private bool ConvertJavaScriptKeyToVirtualKey(string key, [NotNullWhen(true)] out VirtualKey? result)
+    private static bool ConvertJavaScriptKeyToVirtualKey(string key, [NotNullWhen(true)] out VirtualKey? result)
     {
         result = key switch
         {
@@ -459,7 +452,8 @@ public class KeyboardMouseInputWin(
             "Alt" => VirtualKey.MENU,
             "Control" => VirtualKey.CONTROL,
             "Shift" => VirtualKey.SHIFT,
-            "PAUSE" => VirtualKey.PAUSE,
+            "Pause" => VirtualKey.PAUSE,
+            "PrintScreen" => VirtualKey.SNAPSHOT,
             "BREAK" => VirtualKey.PAUSE,
             "Backspace" => VirtualKey.BACK,
             "Tab" => VirtualKey.TAB,
@@ -485,18 +479,31 @@ public class KeyboardMouseInputWin(
             "F11" => VirtualKey.F11,
             "F12" => VirtualKey.F12,
             "Meta" => VirtualKey.LWIN,
-            "ContextMenu" => VirtualKey.MENU,
-            _ => key.Length == 1 ?
-                    (VirtualKey)VkKeyScan(Convert.ToChar(key)) :
+            "ContextMenu" => VirtualKey.APPS,
+            _ => key.Length == 1 && KeyMapper.TryGetKey(key[0], KeyMapper.GetForegroundLayout(), out var charKey) ?
+                    charKey :
                     null
         };
 
-        if (result is null)
+        return result is not null;
+    }
+
+    private static bool TryCreateKeyInput(string key, bool isPressed, [NotNullWhen(true)] out INPUT? input)
+    {
+        if (ConvertJavaScriptKeyToVirtualKey(key, out var virtualKey))
         {
-            _logger.LogWarning("Unable to parse key input: {key}.", key);
-            return false;
+            input = CreateKeyboardInput(virtualKey.Value, isPressed);
         }
-        return true;
+        else if (key.Length == 1)
+        {
+            // The character isn't on this computer's keyboard layout.
+            input = CreateKeyboardInput(key[0], isPressed);
+        }
+        else
+        {
+            input = null;
+        }
+        return input is not null;
     }
 
     private void ProcessQueue(CancellationToken cancelToken)

@@ -98,6 +98,12 @@ The first account created will be an admin for both the server and the organizat
 
 An organization admin has access to the Organization and Branding pages. A server admin also has access to the Server Config and Server Logs pages.
 
+## Two-Factor Authentication
+
+Every account needs an authenticator app.  After signing in for the first time, you'll be asked to set one up before you can use the site.  Save the recovery codes that you're shown, since they're the only way in if you lose your phone.
+
+The terminal and scripts ask for a new code each time you open or reload the site, and after 15 minutes without using them.  Scheduled scripts keep running on their own.
+
 ## Branding
 
 Within the Account section, there is a tab for branding, which will apply to the quick support clients and Windows installer.
@@ -124,7 +130,6 @@ All other configuration is done in the Server Config page once you're logged in.
 - RedirectToHttps: Whether ASP.NET Core will redirect all traffic from HTTP to HTTPS. This is independent of Caddy, Nginx, and IIS configurations that do the same.
 - RemoteControlNotifyUsers: Whether to show a notification to the end user when an unattended remote control session starts.
 - RemoteControlRequiresAuthentication: Whether the remote control page requires authentication to establish a connection.
-- Require2FA: Require users to set up 2FA before they can use the main app.
 - Smpt-: SMTP settings for auto-generated system emails (such as registration and password reset).
 - Theme: The color theme to use for the site. Values are "Light" or "Dark". This can also be configured per-user in Account - Options.
 - TrustedCorsOrigins: For cross-origin API requests via JavaScript. The websites listed in this array with be allowed to make requests to the API. This does not grant authentication, which is still required on most endpoints.

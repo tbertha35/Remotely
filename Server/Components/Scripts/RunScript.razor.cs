@@ -25,6 +25,9 @@ public partial class RunScript : AuthComponentBase
     private SavedScript? _selectedScript;
 
     [Inject]
+    private IStepUpService StepUp { get; init; } = null!;
+
+    [Inject]
     private IDataService DataService { get; init; } = null!;
 
     [Inject]
@@ -99,6 +102,11 @@ public partial class RunScript : AuthComponentBase
     private async Task ExecuteScript()
     {
         EnsureUserSet();
+
+        if (!StepUp.Require())
+        {
+            return;
+        }
 
         if (_selectedScript is null)
         {
