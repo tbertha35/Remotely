@@ -4,7 +4,8 @@
 @attribute [Authorize]
 @inject NavigationManager NavMan
 @inject IAuthService Auth
-@inject IDataService DataService
+@inject IPublicUrlProvider PublicUrl
+@inject IEnrollmentCodeService EnrollmentCodes
 @inject IJsInterop JsInterop
 @inject IToastService Toasts
 @inject IWebHostEnvironment HostEnv
@@ -20,6 +21,10 @@
 </h4>
 <p class="text-info mb-3">
     Copy and paste on a remote computer to install the agent.
+</p>
+<p class="mb-3">
+    These commands contain a one-time code.  They work for one new device, within 24 hours.
+    <button type="button" class="btn btn-sm btn-secondary ms-2" @onclick="SetScriptContent">New Commands</button>
 </p>
 
 <div class="row">
@@ -127,6 +132,7 @@
 @code {
     private static readonly SemaphoreSlim _writeLock = new(1, 1);
     private string _organizationId = string.Empty;
+    private string _baseUrl = string.Empty;
     private string _windowsScript = string.Empty;
     private string _ubuntuScript = string.Empty;
     private string _manjaroScript = string.Empty;
@@ -150,7 +156,8 @@
         _isServerAdmin = userResult.Value.IsServerAdmin;
         _organizationId = userResult.Value.OrganizationID;
         _appDataDir = Path.Combine(HostEnv.ContentRootPath, "AppData");
-        _winX64Uri = $"{NavMan.BaseUri}api/custom-binaries/win-x64/desktop/{_organizationId}";
+        _baseUrl = await PublicUrl.GetConfiguredUrl() ?? NavMan.BaseUri.TrimEnd('/');
+        _winX64Uri = $"{_baseUrl}/api/custom-binaries/win-x64/desktop/{_organizationId}";
 
         SetFileInfos();
 
@@ -195,13 +202,12 @@
         Toasts.ShowToast2("Failed to set clipboard content", ToastType.Error);
     }
 
-    private string GetLinuxScript(string platformId)
+    private string GetLinuxScript(string platformId, string code)
     {
         return
-            $"sudo rm -f /tmp/Install-Remotely.sh && " +
-            $"sudo wget -q -O /tmp/Install-Remotely.sh {NavMan.BaseUri}api/ClientDownloads/{platformId}/{_organizationId} && " +
-            $"sudo chmod +x /tmp/Install-Remotely.sh && " +
-            $"sudo /tmp/Install-Remotely.sh";
+            $"f=$(mktemp) && " +
+            $"wget -q -O \"$f\" '{_baseUrl}/api/ClientDownloads/{platformId}/{_organizationId}?code={code}' && " +
+            $"sudo bash \"$f\"; rm -f \"$f\"";
     }
 
 
@@ -222,12 +228,14 @@
 
     private void SetScriptContent()
     {
+        var code = EnrollmentCodes.Create(_organizationId);
+
         _windowsScript =
-            $"irm '{NavMan.BaseUri}api/ClientDownloads/WindowsInstaller/{_organizationId}'|iex";
+            $"irm '{_baseUrl}/api/ClientDownloads/WindowsInstaller/{_organizationId}?code={code}'|iex";
 
-        _ubuntuScript = GetLinuxScript("UbuntuInstaller-x64");
+        _ubuntuScript = GetLinuxScript("UbuntuInstaller-x64", code);
 
-        _manjaroScript = GetLinuxScript("ManjaroInstaller-x64");
+        _manjaroScript = GetLinuxScript("ManjaroInstaller-x64", code);
     }
 
     private async Task TrySaveFile(IFileInfo? fileInfo, InputFileChangeEventArgs ev)

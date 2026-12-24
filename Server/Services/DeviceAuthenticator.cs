@@ -15,6 +15,8 @@ public interface IDeviceAuthenticator
 
 public class DeviceAuthenticator(
     IDataService _dataService,
+    IEnrollmentCodeService _enrollmentCodes,
+    IHostEnvironment _hostEnvironment,
     ILogger<DeviceAuthenticator> _logger) : IDeviceAuthenticator
 {
     public const int MinimumSecretLength = 32;
@@ -47,9 +49,19 @@ public class DeviceAuthenticator(
             if (!existing.IsSuccess)
             {
                 var settings = await _dataService.GetSettings();
-                return settings.AllowDeviceEnrollment ?
-                    await _dataService.EnrollDevice(device.ID, device.OrganizationID, secretHash) :
-                    Reject(device, "New device enrollment is disabled in the server config.");
+                if (!settings.AllowDeviceEnrollment)
+                {
+                    return Reject(device, "New device enrollment is disabled in the server config.");
+                }
+
+                // The debug agent uses a pre-defined device and has no installer to give it a code.
+                if (!_hostEnvironment.IsDevelopment() &&
+                    !_enrollmentCodes.TryUse(device.EnrollmentCode, device.OrganizationID, device.ID))
+                {
+                    return Reject(device, "The enrollment code is missing, expired, or was used by another device.");
+                }
+
+                return await _dataService.EnrollDevice(device.ID, device.OrganizationID, secretHash);
             }
 
             var savedHash = existing.Value.DeviceSecretHash;

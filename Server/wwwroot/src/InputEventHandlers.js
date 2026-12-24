@@ -64,6 +64,10 @@ export function ApplyInputHandlers() {
         }, { once: true });
     });
     ViewOnlyButton.addEventListener("click", () => {
+        if (ViewerApp.IsViewOnlySession) {
+            ShowToast("This session is view-only.  Start a new session to take control.");
+            return;
+        }
         ViewOnlyButton.classList.toggle("toggled");
         ViewerApp.ViewOnlyMode = ViewOnlyButton.classList.contains("toggled");
     });

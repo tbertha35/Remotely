@@ -29,6 +29,12 @@ public class DeviceClientDto
     [DataMember]
     public List<Drive> Drives { get; set; } = new();
 
+    /// <summary>
+    /// The one-time code from the installer.  Only needed the first time a device connects.
+    /// </summary>
+    [DataMember]
+    public string EnrollmentCode { get; set; } = string.Empty;
+
     [DataMember]
     public string ID { get; set; } = string.Empty;
 

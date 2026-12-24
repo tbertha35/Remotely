@@ -1,71 +1,36 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Remotely.Server.Services;
 using Remotely.Shared;
-using Remotely.Shared.Utilities;
-using System.Net;
 
 namespace Remotely.Server.Auth;
 
-public class ExpiringTokenFilter : ActionFilterAttribute, IAsyncAuthorizationFilter
+/// <summary>
+/// Protects the endpoints that agents use to download scripts and files, and to
+/// upload results.  The endpoint must check that the grant covers the request.
+/// </summary>
+public class ExpiringTokenFilter(
+    IExpiringTokenService _expiringTokenService,
+    ILogger<ExpiringTokenFilter> _logger) : IAuthorizationFilter
 {
-    private readonly IDataService _dataService;
-    private readonly IExpiringTokenService _expiringTokenService;
-    private readonly ILogger<ExpiringTokenFilter> _logger;
-
-    public ExpiringTokenFilter(
-        IExpiringTokenService expiringTokenService,
-        IDataService dataService,
-        ILogger<ExpiringTokenFilter> logger)
+    public static ExpiringTokenGrant GetGrant(HttpContext context)
     {
-        _dataService = dataService;
-        _expiringTokenService = expiringTokenService;
-        _logger = logger;
+        return context.Items[typeof(ExpiringTokenGrant)] as ExpiringTokenGrant ??
+            throw new InvalidOperationException("The request has no token grant.");
     }
 
-    public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
-    {
-        try
-        {
-            await Authorize(context);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error while authorizing expiring token.");
-            context.Result = new UnauthorizedResult();
-        }
-    }
-
-    private async Task Authorize(AuthorizationFilterContext context)
+    public void OnAuthorization(AuthorizationFilterContext context)
     {
         var http = context.HttpContext;
-        http.Request.Headers["OrganizationID"] = string.Empty;
 
-        if (http.User.Identity?.IsAuthenticated == true)
+        if (http.Request.Headers.TryGetValue(AppConstants.ExpiringTokenHeaderName, out var token) &&
+            _expiringTokenService.TryGetGrant($"{token}", out var grant))
         {
-            var userResult = await _dataService.GetUserByName($"{http.User.Identity.Name}");
-            if (!userResult.IsSuccess)
-            {
-                http.Response.StatusCode = (int)HttpStatusCode.Forbidden;
-                context.Result = new UnauthorizedResult();
-                return;
-            }
-
-            http.Request.Headers["OrganizationID"] = userResult.Value.OrganizationID;
+            http.Items[typeof(ExpiringTokenGrant)] = grant;
             return;
         }
 
-        if (http.Request.Headers.TryGetValue(AppConstants.ExpiringTokenHeaderName, out var expiringToken))
-        {
-            if (_expiringTokenService.TryGetExpiration(expiringToken.ToString(), out var expiration) &&
-                expiration > Time.Now)
-            {
-                _logger.LogDebug("Expiring token authorized.  Token: {token}.  Expiration: {expiration}", expiringToken, expiration);
-                return;
-            }
-        }
-
-        _logger.LogDebug("Expiring token not authorization failed.");
+        _logger.LogDebug("Expiring token authorization failed.");
         context.Result = new UnauthorizedResult();
     }
 }

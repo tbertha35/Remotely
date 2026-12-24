@@ -17,16 +17,19 @@ public class ClientDownloadsController : ControllerBase
     private readonly SemaphoreSlim _fileLock = new(1, 1);
     private readonly IWebHostEnvironment _hostEnv;
     private readonly ILogger<ClientDownloadsController> _logger;
+    private readonly IPublicUrlProvider _publicUrl;
 
     public ClientDownloadsController(
         IWebHostEnvironment hostEnv,
         IEmbeddedServerDataProvider embeddedDataSearcher,
         IDataService dataService,
+        IPublicUrlProvider publicUrl,
         ILogger<ClientDownloadsController> logger)
     {
         _hostEnv = hostEnv;
         _embeddedDataSearcher = embeddedDataSearcher;
         _dataService = dataService;
+        _publicUrl = publicUrl;
         _logger = logger;
     }
 
@@ -72,12 +75,22 @@ public class ClientDownloadsController : ControllerBase
     }
 
     [HttpGet("{platformId}/{organizationId}")]
-    public async Task<IActionResult> GetInstaller(string platformId, string organizationId)
+    public async Task<IActionResult> GetInstaller(string platformId, string organizationId, [FromQuery] string? code = null)
     {
-        return await GetInstallFile(organizationId, platformId);
+        // These values are written into scripts that run as an administrator.
+        // Only let through what can't be anything other than an ID, a code, and a URL.
+        var serverUrl = await _publicUrl.GetUrl(Request);
+        if (serverUrl is null ||
+            !Guid.TryParse(organizationId, out var orgId) ||
+            (!string.IsNullOrEmpty(code) && !EnrollmentCodeService.IsValidFormat(code)))
+        {
+            return BadRequest();
+        }
+
+        return await GetInstallFile($"{orgId}", platformId, serverUrl, $"{code}");
     }
 
-    private async Task<IActionResult> GetBashInstaller(string fileName, string organizationId)
+    private async Task<IActionResult> GetBashInstaller(string fileName, string organizationId, string serverUrl, string code)
     {
         var fileContents = new List<string>();
         fileContents.AddRange(await FileIO.ReadAllLinesAsync(Path.Combine(_hostEnv.WebRootPath, "Content", fileName)));
@@ -85,10 +98,10 @@ public class ClientDownloadsController : ControllerBase
         var hostIndex = fileContents.IndexOf("HostName=");
         var orgIndex = fileContents.IndexOf("Organization=");
 
-        var settings = await _dataService.GetSettings();
-        var effectiveScheme = settings.ForceClientHttps ? "https" : Request.Scheme;
+        var codeIndex = fileContents.IndexOf("EnrollmentCode=");
 
-        fileContents[hostIndex] = $"HostName=\"{effectiveScheme}://{Request.Host}\"";
+        fileContents[hostIndex] = $"HostName=\"{serverUrl}\"";
+        fileContents[codeIndex] = $"EnrollmentCode=\"{code}\"";
         fileContents[orgIndex] = $"Organization=\"{organizationId}\"";
         var fileBytes = Encoding.UTF8.GetBytes(string.Join("\n", fileContents));
         return File(fileBytes, "application/octet-stream", fileName);
@@ -107,18 +120,19 @@ public class ClientDownloadsController : ControllerBase
             organizationId = null;
         }
 
-        var settings = await _dataService.GetSettings();
-        var effectiveScheme = settings.ForceClientHttps ? "https" : Request.Scheme;
-        var serverUrl = $"{effectiveScheme}://{Request.Host}";
+        var serverUrl = await _publicUrl.GetUrl(Request);
+        if (serverUrl is null || (organizationId is not null && !Guid.TryParse(organizationId, out _)))
+        {
+            return BadRequest();
+        }
 
         var embeddedData = new EmbeddedServerData(new Uri(serverUrl), organizationId);
         var fileName = _embeddedDataSearcher.GetEncodedFileName(relativeFilePath, embeddedData);
         return File(relativeFilePath, "application/octet-stream", fileName);
     }
 
-    private async Task<IActionResult> GetInstallFile(string organizationId, string platformID)
+    private async Task<IActionResult> GetInstallFile(string organizationId, string platformID, string serverUrl, string code)
     {
-        var settings = await _dataService.GetSettings();
         await LogRequest(nameof(GetInstallFile));
 
         if (!await _fileLock.WaitAsync(TimeSpan.FromSeconds(15)))
@@ -132,8 +146,6 @@ public class ClientDownloadsController : ControllerBase
             {
                 case "WindowsInstaller":
                     {
-                        var effectiveScheme = settings.ForceClientHttps ? "https" : Request.Scheme;
-
                         var filePath = Path.Combine(_hostEnv.WebRootPath, "Content", "Install-Remotely.ps1");
                         if (!FileIO.Exists(filePath))
                         {
@@ -146,12 +158,16 @@ public class ClientDownloadsController : ControllerBase
                         var orgIndex = fileContents.IndexWhere(x => 
                             x.Contains("[string]$Organization = $null", StringComparison.OrdinalIgnoreCase));
 
-                        if (hostIndex < 0 || orgIndex < 0)
+                        var codeIndex = fileContents.IndexWhere(x =>
+                            x.Contains("[string]$Code = $null", StringComparison.OrdinalIgnoreCase));
+
+                        if (hostIndex < 0 || orgIndex < 0 || codeIndex < 0)
                         {
                             return NotFound();
                         }
 
-                        fileContents[hostIndex] = $"[string]$HostName = \"{effectiveScheme}://{Request.Host}\"";
+                        fileContents[hostIndex] = $"[string]$HostName = \"{serverUrl}\"";
+                        fileContents[codeIndex] = $"[string]$Code = \"{code}\"";
                         fileContents[orgIndex] = $"[string]$Organization = \"{organizationId}\"";
                         var fileBytes = Encoding.UTF8.GetBytes(string.Join("\n", fileContents));
 
@@ -161,13 +177,13 @@ public class ClientDownloadsController : ControllerBase
                     {
                         var fileName = "Install-Manjaro-x64.sh";
 
-                        return await GetBashInstaller(fileName, organizationId);
+                        return await GetBashInstaller(fileName, organizationId, serverUrl, code);
                     }
                 case "UbuntuInstaller-x64":
                     {
                         var fileName = "Install-Ubuntu-x64.sh";
 
-                        return await GetBashInstaller(fileName, organizationId);
+                        return await GetBashInstaller(fileName, organizationId, serverUrl, code);
                     }
                 default:
                     return BadRequest();

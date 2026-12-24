@@ -152,6 +152,7 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
 
                 var device = await _deviceInfoService.CreateDevice(_connectionInfo.DeviceID, _connectionInfo.OrganizationID);
                 device.DeviceSecret = $"{_connectionInfo.DeviceSecret}";
+                device.EnrollmentCode = $"{_connectionInfo.EnrollmentCode}";
 
                 var result = await _hubConnection.InvokeAsync<bool>("DeviceCameOnline", device);
 
@@ -160,8 +161,14 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
                     // Orgnanization ID wasn't found, or this device is already connected.
                     // The above can be caused by temporary issues on the server.  So we'll do
                     // nothing here and wait for it to get resolved.
-                    _logger.LogError("There was an issue registering with the server.  The server might be undergoing maintenance, or the supplied organization ID might be incorrect.");
+                    _logger.LogError("There was an issue registering with the server.  The server might be undergoing maintenance, the supplied organization ID might be incorrect, or this device might need to be installed again with a new enrollment code.");
                     continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(_connectionInfo.EnrollmentCode))
+                {
+                    _connectionInfo.EnrollmentCode = null;
+                    _configService.SaveConnectionInfo(_connectionInfo);
                 }
 
                 if (!await VerifyServer())

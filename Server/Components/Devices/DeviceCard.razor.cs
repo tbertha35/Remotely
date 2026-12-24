@@ -285,7 +285,10 @@ public partial class DeviceCard : AuthComponentBase
 
         void modalBody(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
         {
-            builder.AddMarkupContent(0, $"<div style='white-space: pre'>{disksString}</div>");
+            builder.OpenElement(0, "div");
+            builder.AddAttribute(1, "style", "white-space: pre");
+            builder.AddContent(2, disksString);
+            builder.CloseElement();
         }
 
         ModalService.ShowModal($"All Disks for {Device.DeviceName}", modalBody);

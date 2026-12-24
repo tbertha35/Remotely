@@ -1,4 +1,6 @@
 using Remotely.Server.Enums;
+using MessagePack;
+using Remotely.Shared.Models.Dtos;
 using Remotely.Server.Models;
 using Remotely.Server.Services;
 using Remotely.Shared.Interfaces;
@@ -164,6 +166,11 @@ public class ViewerHub : Hub<IViewerHubClient>
     {
         try
         {
+            if (SessionInfo.ViewOnly || SessionInfo.RequireConsent)
+            {
+                return;
+            }
+
             await _agentHub.Clients.Client(SessionInfo.AgentConnectionId).InvokeCtrlAltDel();
         }
         catch (Exception ex)
@@ -188,6 +195,11 @@ public class ViewerHub : Hub<IViewerHubClient>
     public Task SendDtoToClient(byte[] dtoWrapper)
     {
         if (string.IsNullOrWhiteSpace(SessionInfo.DesktopConnectionId))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (SessionInfo.ViewOnly && !IsAllowedInViewOnly(dtoWrapper))
         {
             return Task.CompletedTask;
         }
@@ -308,6 +320,22 @@ public class ViewerHub : Hub<IViewerHubClient>
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error while storing session recording for stream {streamId}.", SessionInfo.StreamId);
+        }
+    }
+
+    private static bool IsAllowedInViewOnly(byte[] dtoWrapper)
+    {
+        try
+        {
+            return MessagePackSerializer.Deserialize<DtoWrapper>(dtoWrapper).DtoType is
+                DtoType.SelectScreen or
+                DtoType.ToggleAudio or
+                DtoType.WindowsSessions or
+                DtoType.FrameReceived;
+        }
+        catch (MessagePackSerializationException)
+        {
+            return false;
         }
     }
 

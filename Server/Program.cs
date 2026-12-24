@@ -101,6 +101,12 @@ services.AddIdentityCore<RemotelyUser>(options =>
     .AddSignInManager()
     .AddDefaultTokenProviders();
 
+// Sign out deleted users, and other browsers after a password change, within a minute.
+services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.FromMinutes(1);
+});
+
 services.AddScoped<IAuthorizationHandler, TwoFactorRequiredHandler>();
 services.AddScoped<IAuthorizationHandler, OrganizationAdminRequirementHandler>();
 services.AddScoped<IAuthorizationHandler, ServerAdminRequirementHandler>();
@@ -116,11 +122,13 @@ services.AddAuthorization(options =>
     options.AddPolicy(PolicyNames.OrganizationAdminRequired, builder =>
     {
         builder.Requirements.Add(new OrganizationAdminRequirement());
+        builder.Requirements.Add(new TwoFactorRequiredRequirement());
     });
 
     options.AddPolicy(PolicyNames.ServerAdminRequired, builder =>
     {
         builder.Requirements.Add(new ServerAdminRequirement());
+        builder.Requirements.Add(new TwoFactorRequiredRequirement());
     });
 });
 
@@ -256,6 +264,10 @@ services.AddScoped<ICircuitConnection, CircuitConnection>();
 services.AddScoped<ILoaderService, LoaderService>();
 services.AddScoped(x => (CircuitHandler)x.GetRequiredService<ICircuitConnection>());
 services.AddSingleton<ICircuitManager, CircuitManager>();
+services.AddSingleton<IUserAccessTracker, UserAccessTracker>();
+services.AddScoped<CircuitHandler, AccessChangeCircuitHandler>();
+services.AddSingleton<IEnrollmentCodeService, EnrollmentCodeService>();
+services.AddTransient<IPublicUrlProvider, PublicUrlProvider>();
 services.AddScoped<IAuthService, AuthService>();
 services.AddScoped<ISelectedCardsStore, SelectedCardsStore>();
 services.AddScoped<IExpiringTokenService, ExpiringTokenService>();

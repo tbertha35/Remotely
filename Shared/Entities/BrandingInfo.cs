@@ -18,6 +18,8 @@ public class BrandingInfo
     [JsonIgnore]
     public Organization? Organization { get; set; }
 
+    // This gets sent to anonymous clients, which don't need the ID.
+    [JsonIgnore]
     public string OrganizationId { get; set; } = null!;
 
     [StringLength(25)]

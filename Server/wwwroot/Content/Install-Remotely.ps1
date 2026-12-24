@@ -13,6 +13,7 @@ param (
 	[string]$DeviceGroup,
 	[string]$Path,
 	[string]$OrganizationId,
+	[string]$EnrollmentCode,
 	[string]$ServerUrl,
 	[switch]$Uninstall,
 	[switch]$Quiet
@@ -40,6 +41,11 @@ if ($ServerUrl) {
 [string]$Organization = $null
 if ($OrganizationId) {
 	$Organization = $OrganizationId
+}
+
+[string]$Code = $null
+if ($EnrollmentCode) {
+	$Code = $EnrollmentCode
 }
 
 $ConnectionInfo = $null
@@ -86,6 +92,9 @@ function Run-StartupChecks {
 		$Params = "-File `"$($MyInvocation.ScriptName)`"";
 		if ($OrganizationId) {
 			$Params += " -OrganizationId $OrganizationId"
+		}
+		if ($EnrollmentCode) {
+			$Params += " -EnrollmentCode $EnrollmentCode"
 		}
 		if ($ServerUrl) {
 			$Params += " -ServerUrl $ServerUrl"
@@ -162,6 +171,16 @@ function Install-Remotely {
 		}
 	}
 
+	if ($Code) {
+		# Only needed for new devices.  The agent removes it after connecting.
+		if ($ConnectionInfo -is [hashtable]) {
+			$ConnectionInfo["EnrollmentCode"] = $Code
+		}
+		else {
+			$ConnectionInfo | Add-Member -NotePropertyName "EnrollmentCode" -NotePropertyValue $Code -Force
+		}
+	}
+
 	if ($HostName.EndsWith("/")) {
 		$HostName = $HostName.Substring(0, $HostName.LastIndexOf("/"))
 	}
@@ -202,6 +221,7 @@ function Install-Remotely {
 			DeviceGroupName = $DeviceGroup;
 			OrganizationID  = $Organization;
 			DeviceID        = $ConnectionInfo.DeviceID;
+			EnrollmentCode  = $Code;
 		}
 
 		$Body = $DeviceSetupOptions | ConvertTo-Json

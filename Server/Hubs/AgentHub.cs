@@ -134,7 +134,6 @@ public class AgentHub : Hub<IAgentHubClient>
             return;
         }
 
-        var authToken = _expiringTokenService.GetToken(Time.Now.AddMinutes(AppConstants.ScriptRunExpirationMinutes));
         var scriptRuns = await _dataService.GetPendingScriptRuns(Device.ID);
 
         foreach (var run in scriptRuns)
@@ -143,6 +142,16 @@ public class AgentHub : Hub<IAgentHubClient>
             {
                 continue;
             }
+
+            var authToken = _expiringTokenService.GetToken(
+                Time.Now.AddMinutes(AppConstants.ScriptRunExpirationMinutes),
+                new ExpiringTokenGrant(Device.ID)
+                {
+                    SavedScriptId = run.SavedScriptId,
+                    ScriptRunId = run.Id,
+                    SenderUserName = run.Initiator
+                });
+
             await Clients.Caller.RunScript(
                 run.SavedScriptId.Value,
                 run.Id,
@@ -343,7 +352,7 @@ public class AgentHub : Hub<IAgentHubClient>
     public async Task ScriptResult(string scriptResultId)
     {
         var result = await _dataService.GetScriptResult(scriptResultId);
-        if (!result.IsSuccess)
+        if (!result.IsSuccess || result.Value.DeviceID != Device?.ID)
         {
             return;
         }

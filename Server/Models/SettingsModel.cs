@@ -16,6 +16,7 @@ public class SettingsModel
     public List<string> KnownProxies { get; set; } = [];
     public int MaxConcurrentUpdates { get; set; } = 10;
     public string MessageOfTheDay { get; set; } = string.Empty;
+    public string PublicUrl { get; set; } = string.Empty;
     public bool RedirectToHttps { get; set; } = true;
     public bool RemoteControlNotifyUser { get; set; } = true;
     public bool RemoteControlRequiresAuthentication { get; set; } = true;

@@ -217,7 +217,10 @@ public partial class DeviceDetails : AuthComponentBase
         var disksString = JsonSerializer.Serialize(_device.Drives, JsonSerializerHelper.IndentedOptions);
         void modalBody(RenderTreeBuilder builder)
         {
-            builder.AddMarkupContent(0, $"<div style='white-space: pre'>{disksString}</div>");
+            builder.OpenElement(0, "div");
+            builder.AddAttribute(1, "style", "white-space: pre");
+            builder.AddContent(2, disksString);
+            builder.CloseElement();
         }
         ModalService.ShowModal($"All Disks for {_device.DeviceName}", modalBody);
     }
@@ -228,14 +231,26 @@ public partial class DeviceDetails : AuthComponentBase
         {
             var output = string.Join("\r\n", result.StandardOutput ?? Array.Empty<string>());
             var error = string.Join("\r\n", result.ErrorOutput ?? Array.Empty<string>());
-            var textareaStyle = "width: 100%; height: 200px; white-space: pre;";
 
-            builder.AddMarkupContent(0, "<h5>Input</h5>");
-            builder.AddMarkupContent(1, $"<textarea readonly style=\"{textareaStyle}\">{result.ScriptInput}</textarea>");
-            builder.AddMarkupContent(2, "<h5 class=\"mt-3\">Standard Output</h5>");
-            builder.AddMarkupContent(3, $"<textarea readonly style=\"{textareaStyle}\">{output}</textarea>");
-            builder.AddMarkupContent(4, "<h5 class=\"mt-3\">Error Output</h5>");
-            builder.AddMarkupContent(3, $"<textarea readonly style=\"{textareaStyle}\">{error}</textarea>");
+            // The output comes from the device, so it must never be added as markup.
+            void addSection(int region, string title, string? text)
+            {
+                builder.OpenRegion(region);
+                builder.OpenElement(0, "h5");
+                builder.AddAttribute(1, "class", "mt-3");
+                builder.AddContent(2, title);
+                builder.CloseElement();
+                builder.OpenElement(3, "textarea");
+                builder.AddAttribute(4, "readonly", true);
+                builder.AddAttribute(5, "style", "width: 100%; height: 200px; white-space: pre;");
+                builder.AddAttribute(6, "value", text);
+                builder.CloseElement();
+                builder.CloseRegion();
+            }
+
+            addSection(0, "Input", result.ScriptInput);
+            addSection(1, "Standard Output", output);
+            addSection(2, "Error Output", error);
         }
 
         ModalService.ShowModal("Script Input/Output", outputModal);

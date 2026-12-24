@@ -21,6 +21,11 @@ public class FileSharingController : ControllerBase
     [ServiceFilter(typeof(ExpiringTokenFilter))]
     public async Task<IActionResult> Get(string id)
     {
+        if (!ExpiringTokenFilter.GetGrant(HttpContext).FileIds.Contains(id))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         var sharedFileResult = await _dataService.GetSharedFiled(id);
 
         if (!sharedFileResult.IsSuccess)
@@ -31,30 +36,5 @@ public class FileSharingController : ControllerBase
         var sharedFile = sharedFileResult.Value;
         var contentType = sharedFile.ContentType ?? "application/octet-stream";
         return File(sharedFile.FileContents, contentType, sharedFile.FileName);
-    }
-
-    [HttpPost]
-    [ServiceFilter(typeof(ExpiringTokenFilter))]
-    [RequestSizeLimit(AppConstants.MaxUploadFileSize)]
-    public async Task<IEnumerable<string>> Post()
-    {
-        if (Request.Form.Files.Count !> 0)
-        {
-            return Array.Empty<string>();
-        }
-
-        var fileIds = new List<string>();
-
-        if (!Request.Headers.TryGetOrganizationId(out var orgId))
-        {
-            orgId = string.Empty;
-        }
-
-        foreach (var file in Request.Form.Files)
-        {
-            var id = await _dataService.AddSharedFile(file, orgId);
-            fileIds.Add(id);
-        }
-        return fileIds;
     }
 }

@@ -46,6 +46,21 @@ public class ScriptResultsController : ControllerBase
     [ServiceFilter(typeof(ExpiringTokenFilter))]
     public async Task<ActionResult<ScriptResultResponse>> Post([FromBody] ScriptResultDto result)
     {
+        var grant = ExpiringTokenFilter.GetGrant(HttpContext);
+        if (result.DeviceID != grant.DeviceId ||
+            result.SavedScriptId != grant.SavedScriptId ||
+            result.ScriptRunId != grant.ScriptRunId)
+        {
+            _logger.LogWarning(
+                "Script result rejected.  The token was issued to device {deviceId} for something else.",
+                grant.DeviceId);
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        // The server already knows who ran it, so don't rely on the device for that.
+        result.SenderConnectionID = grant.SenderConnectionId;
+        result.SenderUserName = grant.SenderUserName;
+
         var scriptResult = await _dataService.AddScriptResult(result);
 
         if (!scriptResult.IsSuccess)
@@ -82,14 +97,14 @@ public class ScriptResultsController : ControllerBase
                 {
                     await _emailSender.SendEmailAsync(savedScript.SendErrorEmailTo,
                         "Script Run Alert",
-                        $"An alert was triggered while running script {savedScript.Name} on device {device.DeviceName}. <br /><br />" +
-                            $"Device ID: {device.ID} <br /> " +
-                            $"Device Name: {device.DeviceName} <br /> " +
-                            $"Device Alias: {device.Alias} <br /> " +
-                            $"Device Group (if any): {device.DeviceGroup?.Name} <br /> " +
+                        $"An alert was triggered while running script {Encode(savedScript.Name)} on device {Encode(device.DeviceName)}. <br /><br />" +
+                            $"Device ID: {Encode(device.ID)} <br /> " +
+                            $"Device Name: {Encode(device.DeviceName)} <br /> " +
+                            $"Device Alias: {Encode(device.Alias)} <br /> " +
+                            $"Device Group (if any): {Encode(device.DeviceGroup?.Name)} <br /> " +
 
                             $"Error Output: <br /> <br /> " +
-                            $"{string.Join("<br /> <br />", errorOut)}");
+                            $"{string.Join("<br /> <br />", errorOut.Select(Encode))}");
                 }
             }
         }
@@ -104,4 +119,6 @@ public class ScriptResultsController : ControllerBase
             Id = scriptResult.Value.ID
         };
     }
+
+    private static string Encode(string? text) => System.Net.WebUtility.HtmlEncode($"{text}");
 }

@@ -86,6 +86,12 @@ The following steps will configure your Windows 11 machine for building the Remo
 - In development environment, the server will assign all connecting agents to the first organization.
 - The above two allow you to debug the agent and server together, and see your device in the list.
 
+## Adding Devices
+
+Copy a command from the Deploy page and run it on the device, or download an installer from the Downloads page.  Each command or installer contains a one-time code that works for one new device.  Codes expire after 24 hours, or when the server restarts.
+
+If you remove a device from the list, it needs a new code to come back.  Updating or reinstalling a device doesn't need one.
+
 ## Admin Accounts
 
 The first account created will be an admin for both the server and the organization that's created for the account.
@@ -104,7 +110,7 @@ The connection string and ASP.NET Core port are configurable via environment var
 
 All other configuration is done in the Server Config page once you're logged in.
 
-- AllowDeviceEnrollment: Whether devices that the server hasn't seen before can connect.  Turn this off after adding all your devices.
+- AllowDeviceEnrollment: Whether new devices can be added.  Each one also needs the one-time code that's included in the commands on the Deploy page and the installers on the Downloads page.
 - BannedDevices: An array of device IDs, names, or IP addresses to ban. When they try to connect, an uninstall command will immediately be sent back.
 - DataRetentionInDays: How long logs and other data will be kept on the server. Set to -1 to retain indefinitely (not recommended).
 - EnableWindowsEventLog: Whether to also add server log entries to the Windows Event Log.
@@ -114,6 +120,7 @@ All other configuration is done in the Server Config page once you're logged in.
   - Their retention is governed by `DataRetentionInDays`.
 - ForceClientHTTPS: Force installers and desktop clients to use HTTPS scheme, even if forwarded headers is misconfigured.
 - KnownProxies: If your reverse proxy is on a different machine and is forwarding requests to the Remotely server, you will need to add the IP of the reverse proxy server to this array.
+- PublicUrl: The address people use to reach the server, such as `https://remote.example.com`.  It's used in emails, installers, and desktop clients.  Password reset emails won't be sent until this is set, because the address in a request can be faked.
 - RedirectToHttps: Whether ASP.NET Core will redirect all traffic from HTTP to HTTPS. This is independent of Caddy, Nginx, and IIS configurations that do the same.
 - RemoteControlNotifyUsers: Whether to show a notification to the end user when an unattended remote control session starts.
 - RemoteControlRequiresAuthentication: Whether the remote control page requires authentication to establish a connection.
@@ -161,12 +168,6 @@ Ideally, you'd be doing remote control from an actual computer or laptop. Howeve
 - Left-click: Single tap
 - Right-click: Long-press, then release
 - Click-and-drag: Long-press, then drag
-
-## End User Support Page
-
-There's a page at `/get-support` where end users can request support. When the form is submitted, an email is sent to every user on the server.  This requires the SMTP settings to be filled out on the Server Config page.
-
-A shortcut to this page is placed in the `\Program Files\Remotely\` folder. You can copy it anywhere you like. You can also have it copied to the desktop automatically by using the `-supportshortcut` switch on the installer.
 
 ## .NET Deployments
 

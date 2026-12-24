@@ -32,8 +32,6 @@ public interface IDataService
 
     Task<string> AddSharedFile(IBrowserFile file, string organizationId, Action<double, string> progressCallback);
 
-    Task<string> AddSharedFile(IFormFile file, string organizationId);
-
     bool AddUserToDeviceGroup(string orgId, string groupId, string userName, out string resultMessage);
 
     Task ChangeUserIsAdmin(string organizationId, string targetUserId, bool isAdmin);
@@ -190,6 +188,7 @@ public interface IDataService
 
 public class DataService : IDataService
 {
+    private readonly IUserAccessTracker _accessTracker;
     private readonly IAppDbFactory _appDbFactory;
     private readonly IHostEnvironment _hostEnvironment;
     private readonly ILogger<DataService> _logger;
@@ -198,10 +197,12 @@ public class DataService : IDataService
     public DataService(
         IHostEnvironment hostEnvironment,
         IAppDbFactory appDbFactory,
+        IUserAccessTracker accessTracker,
         ILogger<DataService> logger)
     {
         _hostEnvironment = hostEnvironment;
         _appDbFactory = appDbFactory;
+        _accessTracker = accessTracker;
         _logger = logger;
     }
 
@@ -474,15 +475,6 @@ public class DataService : IDataService
         return await AddSharedFileImpl(file.Name, fileContents, file.ContentType, organizationId);
     }
 
-    public async Task<string> AddSharedFile(IFormFile file, string organizationId)
-    {
-        var fileContents = new byte[file.Length];
-        using var stream = file.OpenReadStream();
-        await stream.ReadExactlyAsync(fileContents);
-
-        return await AddSharedFileImpl(file.Name, fileContents, file.ContentType, organizationId);
-    }
-
     public bool AddUserToDeviceGroup(string orgId, string groupId, string userName, out string resultMessage)
     {
         using var dbContext = _appDbFactory.GetContext();
@@ -542,7 +534,8 @@ public class DataService : IDataService
         if (targetUser != null)
         {
             targetUser.IsAdministrator = isAdmin;
-            dbContext.SaveChanges();
+            await dbContext.SaveChangesAsync();
+            _accessTracker.AccessChanged(targetUser.Id);
         }
     }
 
@@ -714,6 +707,8 @@ public class DataService : IDataService
             return Result.Fail("Device group not found.");
         }
 
+        var affectedUserIds = deviceGroup.Users.Select(x => x.Id).ToArray();
+
         deviceGroup.Devices.ForEach(x =>
         {
             x.DeviceGroup = null;
@@ -731,6 +726,11 @@ public class DataService : IDataService
         dbContext.DeviceGroups.Remove(deviceGroup);
 
         await dbContext.SaveChangesAsync();
+
+        foreach (var userId in affectedUserIds)
+        {
+            _accessTracker.AccessChanged(userId);
+        }
         return Result.Ok();
     }
 
@@ -818,6 +818,7 @@ public class DataService : IDataService
         dbContext.Users.Remove(target);
 
         await dbContext.SaveChangesAsync();
+        _accessTracker.AccessChanged(targetUserId);
         return Result.Ok();
     }
 
@@ -1610,6 +1611,7 @@ public class DataService : IDataService
         deviceGroup.Users.Remove(user);
 
         await dbContext.SaveChangesAsync();
+        _accessTracker.AccessChanged(userID);
         return true;
     }
 
@@ -1707,6 +1709,7 @@ public class DataService : IDataService
 
         targetUser.IsServerAdmin = isServerAdmin;
         await dbContext.SaveChangesAsync();
+        _accessTracker.AccessChanged(targetUser.Id);
     }
 
     public void SetServerVerificationToken(string deviceID, string verificationToken)

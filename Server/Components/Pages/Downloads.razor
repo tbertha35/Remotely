@@ -3,7 +3,7 @@
 @using Microsoft.Extensions.Logging 
 
 @inject IAuthService Auth
-@inject IDataService DataService
+@inject IEnrollmentCodeService EnrollmentCodes
 @inject UserManager<RemotelyUser> UserManager
 @inject IWebHostEnvironment HostEnv
 @inject NavigationManager NavManager
@@ -25,13 +25,13 @@
     <div class="col-sm-6 mb-3">
         <strong>Windows (64-Bit)</strong>
         <p>
-            <a target="_blank" href="/api/ClientDownloads/Desktop/WindowsDesktop-x64/@_organizationId">Windows EXE</a>
+            <a target="_blank" href="/api/ClientDownloads/Desktop/WindowsDesktop-x64">Windows EXE</a>
         </p>
     </div>
     <div class="col-sm-6 mb-3">
         <strong>Linux 64-Bit</strong>
         <p>
-            <a target="_blank" href="/api/ClientDownloads/Desktop/UbuntuDesktop/@_organizationId">Ubuntu Executable</a>
+            <a target="_blank" href="/api/ClientDownloads/Desktop/UbuntuDesktop">Ubuntu Executable</a>
         </p>
     </div>
 </div>
@@ -42,6 +42,8 @@
 
     <p class="text-info col-sm-12 mb-2">
         Installable background agents that provide unattended access and remote scripting.
+        Each installer contains a one-time code, and works for one new device within 24 hours.
+        Reload this page to get another one.
     </p>
 
     @if (!_isAuthenticated)
@@ -56,7 +58,7 @@
         <div class="col-sm-6 mb-3">
             <strong>Windows 10 / 11 (64-Bit)</strong>
             <p>
-                <a target="_blank" href="/API/ClientDownloads/WindowsInstaller/@_organizationId">Windows PowerShell Installer</a>
+                <a target="_blank" href="/API/ClientDownloads/WindowsInstaller/@(_organizationId)?code=@_enrollmentCode">Windows PowerShell Installer</a>
                 <br />
                 <a target="_blank" href="/Content/Remotely-Win-x64.zip">Windows x64 Files Only</a>
             </p>
@@ -66,9 +68,9 @@
 
                 <code class="label label-default small">
                     powershell.exe -ExecutionPolicy Bypass -F {path}\Install-Remotely.ps1
-                    -install
                     -quiet
                     -organizationid "0b3d706b-9c5d-41e6-8ae9-5720d16324e6"
+                    -enrollmentcode "0123456789abcdef0123456789abcdef"
                     -serverurl "https://remotely.mytechshop.com"
                 </code>
             </p>
@@ -82,9 +84,9 @@
 
                 <code class="label label-default small">
                     powershell.exe -ExecutionPolicy Bypass -F {path}\Install-Remotely.ps1
-                    -install
                     -quiet
                     -organizationid "0b3d706b-9c5d-41e6-8ae9-5720d16324e6"
+                    -enrollmentcode "0123456789abcdef0123456789abcdef"
                     -serverurl "https://remotely.mytechshop.com"
                     -path "[path]\Remotely-Win-x64.zip"
                 </code>
@@ -94,12 +96,12 @@
 
                 <code class="label label-default small">
                     powershell.exe -ExecutionPolicy Bypass -F {path}\Install-Remotely.ps1
-                    -install -quiet -supportshortcut
+                    -quiet
                     -organizationid "0b3d706b-9c5d-41e6-8ae9-5720d16324e6"
+                    -enrollmentcode "0123456789abcdef0123456789abcdef"
                     -serverurl "https://remotely.mytechshop.com"
                     -devicegroup "Customer Group 1"
                     -devicealias "Front Desk"
-                    -deviceuuid "eebb4d87-5459-4976-989e-a7876dffc69c"
                 </code>
             </p>
         </div>
@@ -107,9 +109,9 @@
         <div class="col-sm-6 mb-3">
             <strong>Linux 64-Bit</strong>
             <p>
-                <a target="_blank" href="/API/ClientDownloads/UbuntuInstaller-x64/@_organizationId">Ubuntu x64 Bash Installer</a>
+                <a target="_blank" href="/API/ClientDownloads/UbuntuInstaller-x64/@(_organizationId)?code=@_enrollmentCode">Ubuntu x64 Bash Installer</a>
                 <br />
-                <a target="_blank" href="/API/ClientDownloads/ManjaroInstaller-x64/@_organizationId">Manjaro x64 Bash Installer</a>
+                <a target="_blank" href="/API/ClientDownloads/ManjaroInstaller-x64/@(_organizationId)?code=@_enrollmentCode">Manjaro x64 Bash Installer</a>
                 <br />
                 <a target="_blank" href="/Content/Remotely-Linux.zip">Linux x64 Files Only</a>
             </p>
@@ -134,6 +136,7 @@
 </div>
 
 @code {
+    private string? _enrollmentCode;
     private string? _organizationId;
     private bool _isAuthenticated;
 
@@ -147,14 +150,7 @@
             if (userResult.IsSuccess)
             {
                 _organizationId = userResult.Value.OrganizationID;
-            }
-        }
-        else
-        {
-            var orgResult = await DataService.GetDefaultOrganization();
-            if (orgResult.IsSuccess)
-            {
-                _organizationId = orgResult.Value.ID;
+                _enrollmentCode = EnrollmentCodes.Create(_organizationId);
             }
         }
 

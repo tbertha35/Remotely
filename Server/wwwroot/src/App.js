@@ -21,6 +21,8 @@ export const ViewerApp = {
     ViewOnlyMode: queryString["viewonly"] ?
         decodeURIComponent(queryString["viewonly"]).toLowerCase() == "true" :
         false,
+    // Whether the server only allows viewing for this session.
+    IsViewOnlySession: false,
     Mode: RemoteControlMode.Unknown,
     Settings: GetSettings(),
     Init: () => {
@@ -30,6 +32,8 @@ export const ViewerApp = {
         if (ViewerApp.ViewOnlyMode) {
             UI.ViewOnlyButton.classList.add("toggled");
         }
+        ViewerApp.IsViewOnlySession =
+            ViewerApp.ViewOnlyMode && ViewerApp.Mode == RemoteControlMode.Unattended;
         ApplyInputHandlers();
         if (UI.RequesterNameInput.value) {
             ViewerApp.RequesterName = UI.RequesterNameInput.value;

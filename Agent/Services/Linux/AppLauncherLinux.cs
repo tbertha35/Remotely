@@ -197,11 +197,10 @@ public class AppLauncherLinux : IAppLauncher
         psi.Environment.Add("DISPLAY", xdisplay);
         psi.Environment.Add("XAUTHORITY", xauthority);
         _logger.LogInformation(
-            "Attempting to launch screen caster with username {username}, xauthority {xauthority}, display {display}, and args {args}.",
+            "Attempting to launch screen caster with username {username}, xauthority {xauthority}, and display {display}.",
             username,
             xauthority,
-            xdisplay,
-            args);
+            xdisplay);
         return Process.Start(psi)?.Id ?? throw new InvalidOperationException("Failed to launch desktop app.");
     }
 

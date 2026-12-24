@@ -206,17 +206,20 @@ public partial class ServerConfig : AuthComponentBase
 
     private async Task Save()
     {
-        
-        await DataService.SaveSettings(Input);
-
-        ToastService.ShowToast("Configuration saved.");
+        if (await TrySaveSettings())
+        {
+            ToastService.ShowToast("Configuration saved.");
+        }
     }
 
     private async Task SaveAndTestSmtpSettings()
     {
         EnsureUserSet();
 
-        await DataService.SaveSettings(Input);
+        if (!await TrySaveSettings())
+        {
+            return;
+        }
 
         if (string.IsNullOrWhiteSpace(User.Email))
         {
@@ -268,6 +271,23 @@ public partial class ServerConfig : AuthComponentBase
         {
             ModalService.ShowModal("Outdated Devices", new[] { "There are no outdated devices currently online." });
         }
+    }
+
+    private async Task<bool> TrySaveSettings()
+    {
+        if (!string.IsNullOrWhiteSpace(Input.PublicUrl))
+        {
+            var publicUrl = PublicUrlProvider.Normalize(Input.PublicUrl);
+            if (publicUrl is null)
+            {
+                ToastService.ShowToast2("The public URL must start with https:// or http://.", Enums.ToastType.Warning);
+                return false;
+            }
+            Input.PublicUrl = publicUrl;
+        }
+
+        await DataService.SaveSettings(Input);
+        return true;
     }
 
     private async Task UpdateAllDevices()

@@ -40,6 +40,7 @@ public class IoCActivator
                 .AddDefaultTokenProviders();
 
         _builder.Services.AddTransient<IAppDbFactory, AppDbFactory>();
+        _builder.Services.AddSingleton<IUserAccessTracker, UserAccessTracker>();
         _builder.Services.AddTransient<IDataService, DataService>();
         _builder.Services.AddTransient<IEmailSenderEx, EmailSenderEx>();
 

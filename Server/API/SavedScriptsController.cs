@@ -20,7 +20,12 @@ public class SavedScriptsController : ControllerBase
     [HttpGet("{scriptId}")]
     public async Task<ActionResult<SavedScript>> GetScript(Guid scriptId)
     {
-        var result =  await _dataService.GetSavedScript(scriptId);
+        if (ExpiringTokenFilter.GetGrant(HttpContext).SavedScriptId != scriptId)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var result = await _dataService.GetSavedScript(scriptId);
         if (!result.IsSuccess)
         {
             return NotFound();

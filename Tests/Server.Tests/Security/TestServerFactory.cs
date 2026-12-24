@@ -1,11 +1,15 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Remotely.Server.Models;
 using Remotely.Server.Services;
 using Remotely.Shared.Dtos;
+using Remotely.Shared.Entities;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -25,11 +29,23 @@ public class TestServerFactory : WebApplicationFactory<Program>
 
     private readonly string _contentRoot = Directory.CreateTempSubdirectory("remotely-tests-").FullName;
 
+    public List<string> ResetLinks { get; } = [];
+    public string WebRoot => Path.Combine(_contentRoot, "wwwroot");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        Directory.CreateDirectory(Path.Combine(_contentRoot, "wwwroot"));
+        Directory.CreateDirectory(WebRoot);
         builder.UseEnvironment("Production");
         builder.UseContentRoot(_contentRoot);
+        builder.ConfigureTestServices(services =>
+        {
+            var emailSender = new Mock<IEmailSender<RemotelyUser>>();
+            emailSender
+                .Setup(x => x.SendPasswordResetLinkAsync(It.IsAny<RemotelyUser>(), It.IsAny<string>(), It.IsAny<string>()))
+                .Callback<RemotelyUser, string, string>((_, _, link) => ResetLinks.Add(link))
+                .Returns(Task.CompletedTask);
+            services.AddSingleton(emailSender.Object);
+        });
         builder.UseSetting("ApplicationOptions:DbProvider", "SQLite");
         builder.UseSetting("ConnectionStrings:SQLite", $"Data Source={Path.Combine(_contentRoot, "test.db")};Pooling=False");
     }
@@ -53,13 +69,17 @@ public class TestServerFactory : WebApplicationFactory<Program>
         AllowAutoRedirect = false
     });
 
-    public HubConnection CreateHub(string path)
+    public HubConnection CreateHub(string path, string? cookies = null)
     {
         _ = Server;
         return new HubConnectionBuilder()
             .WithUrl($"https://localhost{path}", options =>
             {
                 options.HttpMessageHandlerFactory = _ => Server.CreateHandler();
+                if (cookies is not null)
+                {
+                    options.Headers["Cookie"] = cookies;
+                }
                 options.Transports = HttpTransportType.LongPolling;
             })
             .AddMessagePackProtocol()

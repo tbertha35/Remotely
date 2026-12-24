@@ -58,9 +58,7 @@ public class DesktopHub : Hub<IDesktopHubClient>
 
     public async Task DisconnectViewer(string viewerID, bool notifyViewer)
     {
-        ViewerList.Remove(viewerID);
-
-        if (notifyViewer)
+        if (ViewerList.Remove(viewerID) && notifyViewer)
         {
             await _viewerHub.Clients.Client(viewerID).ViewerRemoved();
         }
@@ -182,6 +180,11 @@ public class DesktopHub : Hub<IDesktopHubClient>
 
     public async Task<Result<string>> PingViewer(string viewerConnectionId)
     {
+        if (!ViewerList.Contains(viewerConnectionId))
+        {
+            return Result.Fail<string>("Viewer isn't in this session.");
+        }
+
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -242,6 +245,12 @@ public class DesktopHub : Hub<IDesktopHubClient>
 
     public Task SendConnectionRequestDenied(string viewerID)
     {
+        // Anyone can connect to this hub.  Only let them reach the viewers in their own session.
+        if (!ViewerList.Contains(viewerID))
+        {
+            return Task.CompletedTask;
+        }
+
         return _viewerHub.Clients.Client(viewerID).ConnectionRequestDenied();
     }
 
@@ -267,11 +276,23 @@ public class DesktopHub : Hub<IDesktopHubClient>
 
     public Task SendDtoToViewer(byte[] dto, string viewerId)
     {
+        // Anyone can connect to this hub.  Only let them reach the viewers in their own session.
+        if (!ViewerList.Contains(viewerId))
+        {
+            return Task.CompletedTask;
+        }
+
         return _viewerHub.Clients.Client(viewerId).SendDtoToViewer(dto);
     }
 
     public Task SendMessageToViewer(string viewerId, string message)
     {
+        // Anyone can connect to this hub.  Only let them reach the viewers in their own session.
+        if (!ViewerList.Contains(viewerId))
+        {
+            return Task.CompletedTask;
+        }
+
         return _viewerHub.Clients.Client(viewerId).ShowMessage(message);
     }
 

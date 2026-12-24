@@ -177,6 +177,16 @@
                 <ValidationMessage For="() => Input.MessageOfTheDay" />
             </div>
             <div class="form-group">
+                <label class="control-label">Public URL</label>
+                <div class="small text-muted">
+                    The address people use to reach this server.  Password reset emails won't be sent until this is set.
+                </div>
+                <br />
+                <InputText @bind-Value="Input.PublicUrl" class="form-control" placeholder="https://remote.example.com" autocomplete="off" />
+                <br />
+                <ValidationMessage For="() => Input.PublicUrl" />
+            </div>
+            <div class="form-group">
                 <label>Redirect to HTTPS</label>
                 <br />
                 <InputCheckbox @bind-Value="Input.RedirectToHttps" autocomplete="off" />
@@ -195,7 +205,7 @@
                 <br />
                 <InputCheckbox @bind-Value="Input.AllowDeviceEnrollment" autocomplete="off" />
                 <br />
-                <small>Turn this off after adding all your devices.</small>
+                <small>New devices also need a one-time code, which is included in the commands on the Deploy page.</small>
                 <ValidationMessage For="() => Input.AllowDeviceEnrollment" />
             </div>
             <div class="form-group">

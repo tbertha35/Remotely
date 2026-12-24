@@ -64,6 +64,7 @@ public class ViewerAuthorizationFilter(IViewerAuthorizer _authorizer) : IAsyncAu
 /// </summary>
 public class ViewerHubFilter(
     IViewerAuthorizer _authorizer,
+    IUserAccessTracker _accessTracker,
     ILogger<ViewerHubFilter> _logger) : IHubFilter
 {
     public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
@@ -77,6 +78,26 @@ public class ViewerHubFilter(
             throw new HubException("Unauthorized.");
         }
 
+        context.Context.Items[typeof(IUserAccessTracker)] =
+            _accessTracker.GetVersion(context.Context.UserIdentifier);
+
         await next(context);
+    }
+
+    public ValueTask<object?> InvokeMethodAsync(
+        HubInvocationContext invocationContext,
+        Func<HubInvocationContext, ValueTask<object?>> next)
+    {
+        // End sessions of users who were deleted or had their access reduced.
+        var context = invocationContext.Context;
+        if (context.Items[typeof(IUserAccessTracker)] is not int version ||
+            version != _accessTracker.GetVersion(context.UserIdentifier))
+        {
+            _logger.LogWarning("Viewer disconnected because the access of user {userId} changed.", context.UserIdentifier);
+            context.Abort();
+            throw new HubException("Unauthorized.");
+        }
+
+        return next(invocationContext);
     }
 }

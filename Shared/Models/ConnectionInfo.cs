@@ -11,6 +11,12 @@ public class ConnectionInfo
     /// Proves this device's identity to the server.  Never share or log this value.
     /// </summary>
     public string? DeviceSecret { get; set; }
+
+    /// <summary>
+    /// The one-time code that lets a new device join.  Set by the installer.
+    /// </summary>
+    public string? EnrollmentCode { get; set; }
+
     public string? Host
     {
         get

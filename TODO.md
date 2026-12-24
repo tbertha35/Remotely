@@ -7,6 +7,10 @@
 - [ ] Sign the Windows clients. Unsigned files can be blocked by Smart App Control and trigger SmartScreen warnings.
 - [ ] Have agents verify the signature of updates before installing them.
 
+- [ ] Add a Content Security Policy, so injected scripts are blocked even if a page has a bug.
+- [ ] Encrypt the SMTP password that's saved in the database.
+- [ ] Update the bundled browser libraries.
+
 ## Linux
 
 - [ ] Find and fix the errors in the Ubuntu agent and desktop client.

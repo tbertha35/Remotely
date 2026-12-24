@@ -130,22 +130,29 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
     public async Task ExecuteCommandOnAgent(ScriptingShell shell, string command, string[] deviceIDs)
     {
         deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
-        var connections = GetActiveConnectionsForUserOrg(deviceIDs);
-
         _logger.LogInformation("Command executed by {username}.  Shell: {shell}.  Command: {command}.  Devices: {deviceIds}",
               User.UserName,
               shell,
               command,
               string.Join(", ", deviceIDs));
 
-        var authTokenForUploadingResults = _expiringTokenService.GetToken(Time.Now.AddMinutes(5));
+        foreach (var (deviceId, connectionId) in GetActiveConnectionsForUserOrg(deviceIDs))
+        {
+            var authToken = _expiringTokenService.GetToken(
+                Time.Now.AddMinutes(5),
+                new ExpiringTokenGrant(deviceId)
+                {
+                    SenderConnectionId = ConnectionId,
+                    SenderUserName = User.UserName
+                });
 
-        await _agentHubContext.Clients.Clients(connections).ExecuteCommand(
-            shell,
-            command,
-            authTokenForUploadingResults,
-            $"{User.UserName}",
-            ConnectionId);
+            await _agentHubContext.Clients.Client(connectionId).ExecuteCommand(
+                shell,
+                command,
+                authToken,
+                $"{User.UserName}",
+                ConnectionId);
+        }
     }
 
     public Task GetPowerShellCompletions(string inputText, int currentIndex, CompletionIntent intent, bool? forward)
@@ -210,9 +217,9 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
     public async Task ReinstallAgents(string[] deviceIDs)
     {
         deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
-        var connections = GetActiveConnectionsForUserOrg(deviceIDs);
+        var connections = GetActiveConnectionsForUserOrg(deviceIDs).Select(x => x.ConnectionId);
+        // Keep the device, or it would need a new enrollment code to reconnect.
         await _agentHubContext.Clients.Clients(connections).ReinstallAgent();
-        _dataService.RemoveDevices(deviceIDs);
     }
 
     public async Task<Result<RemoteControlSession>> RemoteControl(string deviceId, bool viewOnly)
@@ -321,20 +328,29 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
             deviceIds = _dataService.FilterDeviceIdsByUserPermission(deviceIds.ToArray(), User);
         }
 
-        var authToken = _expiringTokenService.GetToken(Time.Now.AddMinutes(AppConstants.ScriptRunExpirationMinutes));
-
-        var connectionIds = _agentSessionCache.GetConnectionIdsByDeviceIds(deviceIds).ToArray();
-
-        if (connectionIds.Any())
+        foreach (var deviceId in deviceIds)
         {
-            await _agentHubContext.Clients.Clients(connectionIds).RunScript(
+            if (!_agentSessionCache.TryGetConnectionId(deviceId, out var connectionId))
+            {
+                continue;
+            }
+
+            var authToken = _expiringTokenService.GetToken(
+                Time.Now.AddMinutes(AppConstants.ScriptRunExpirationMinutes),
+                new ExpiringTokenGrant(deviceId)
+                {
+                    SavedScriptId = savedScriptId,
+                    ScriptRunId = scriptRunId,
+                    SenderUserName = username
+                });
+
+            await _agentHubContext.Clients.Client(connectionId).RunScript(
                 savedScriptId,
                 scriptRunId,
                 $"{username}",
                 scriptInputType,
                 authToken);
         }
-
     }
 
     public async Task SendChat(string message, string deviceId, bool isDisconnecting = false)
@@ -389,7 +405,9 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
             return false;
         }
 
-        var authToken = _expiringTokenService.GetToken(Time.Now.AddMinutes(5));
+        var authToken = _expiringTokenService.GetToken(
+            Time.Now.AddMinutes(5),
+            new ExpiringTokenGrant(deviceId) { FileIds = fileIds });
 
         await _agentHubContext.Clients
             .Client(connectionId)
@@ -417,7 +435,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
     public async Task UninstallAgents(string[] deviceIDs)
     {
         deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
-        var connections = GetActiveConnectionsForUserOrg(deviceIDs);
+        var connections = GetActiveConnectionsForUserOrg(deviceIDs).Select(x => x.ConnectionId);
         await _agentHubContext.Clients.Clients(connections).UninstallAgent();
         _dataService.RemoveDevices(deviceIDs);
     }
@@ -549,7 +567,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         return (true, connectionId);
     }
 
-    private IEnumerable<string> GetActiveConnectionsForUserOrg(IEnumerable<string> deviceIds)
+    private IEnumerable<(string DeviceId, string ConnectionId)> GetActiveConnectionsForUserOrg(IEnumerable<string> deviceIds)
     {
 
         foreach (var deviceId in deviceIds)
@@ -566,7 +584,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
             if (_agentSessionCache.TryGetConnectionId(device.ID, out var connectionId))
             {
-                yield return connectionId;
+                yield return (device.ID, connectionId);
             }
         }
     }
