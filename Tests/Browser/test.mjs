@@ -70,11 +70,12 @@ try {
     });
     page.on("pageerror", x => errors.push(`${step}: ${x}`));
 
+    // Pages show up before they're connected to the server, so wait until buttons work.
+    const open = path => page.goto(url + path, { waitUntil: "networkidle" });
     const input = name => page.locator(`[name="Input.${name}"]`);
-    const submit = () => page.locator("form button[type=submit]").last().click();
 
     step = "Register";
-    await page.goto(`${url}/Account/Register`);
+    await open("/Account/Register");
     await input("Email").fill(email);
     await input("Password").fill(password);
     await input("ConfirmPassword").fill(password);
@@ -83,7 +84,7 @@ try {
 
     step = "Log in";
     if (!(await context.cookies()).some(x => x.name.includes("Identity.Application"))) {
-        await page.goto(`${url}/Account/Login`);
+        await open("/Account/Login");
         await input("Email").fill(email);
         await input("Password").fill(password);
         await page.getByRole("button", { name: "Log in" }).click();
@@ -91,12 +92,12 @@ try {
     }
 
     step = "Ask for 2FA";
-    await page.goto(url);
-    await page.getByRole("button", { name: "Enable 2FA" }).click();
+    await open("/");
+    await page.getByRole("link", { name: "Enable 2FA" }).click();
     await page.waitForURL("**/Account/Manage/**");
 
     step = "Set up 2FA";
-    await page.goto(`${url}/Account/Manage/EnableAuthenticator`);
+    await open("/Account/Manage/EnableAuthenticator");
     check(await page.locator("img[alt='QR code']").evaluate(x => x.naturalWidth > 0), "The QR code didn't load.");
     const key = await page.locator("kbd").innerText();
     await input("Code").fill(getCode(key));
@@ -120,14 +121,13 @@ try {
     };
     for (const [path, text] of Object.entries(pages)) {
         step = `Open ${path}`;
-        await page.goto(url + path);
+        await open(path);
         await page.locator("body", { hasText: text }).waitFor();
-        await page.waitForLoadState("networkidle");
         check(!await page.locator("#blazor-error-ui").isVisible(), "The page crashed.");
     }
 
     step = "Unlock scripts";
-    await page.goto(`${url}/scripts`);
+    await open("/scripts");
     const code = page.getByLabel("Authenticator code");
     await code.waitFor();
     check(!(await page.locator("body").innerText()).includes("Saved Scripts"), "Scripts were shown without a code.");
@@ -140,7 +140,7 @@ try {
     await page.getByText("Saved Scripts").first().waitFor();
 
     step = "Unlock terminal";
-    await page.goto(url);
+    await open("/");
     await page.locator(".terminal-button").first().click();
     await code.fill(getCode(key));
     await page.getByRole("button", { name: "Unlock" }).click();
@@ -148,18 +148,18 @@ try {
 
     step = "Save email password";
     const field = label => page.locator(".form-group", { has: page.getByText(label, { exact: true }) }).locator("input");
-    await page.goto(`${url}/server-config`);
+    await open("/server-config");
     await field("SMTP Username").fill("me");
     await field("SMTP Password").fill("email-password");
     await field("SMTP Password").press("Tab");
     await page.locator("#saveButton").click();
     await page.getByText("Configuration saved.").first().waitFor();
-    await page.goto(`${url}/server-config`);
+    await open("/server-config");
     await page.locator("input[placeholder*='Leave blank']").waitFor();
     check(await field("SMTP Password").inputValue() === "", "The email password was sent to the browser.");
 
     step = "Open the viewer";
-    await page.goto(`${url}/Viewer`);
+    await open("/Viewer");
     await page.locator("#sessionIDInput").fill("123456789");
     await page.locator("#nameInput").fill("me");
     await page.locator("#connectButton").click();

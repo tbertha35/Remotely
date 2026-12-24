@@ -1,7 +1,6 @@
 ﻿@using Remotely.Server.Components 
 @using Remotely.Server.Auth 
 @inherits LayoutComponentBase
-@inject NavigationManager NavMan
 
 <AuthorizeView Policy="@PolicyNames.TwoFactorRequired">
     <Authorized>
@@ -26,7 +25,8 @@
                 <div class="col-sm-12">
                     <p>Two-factor authentication is required.  Click the button below to set up your authenticator app.</p>
                     <p>
-                        <button class="btn btn-primary" @onclick="NavigateToTwoFactor">Enable 2FA</button>
+                        @* The target makes the browser load the page, since account pages aren't interactive. *@
+                        <a class="btn btn-primary" href="/Account/Manage/TwoFactorAuthentication" target="_top">Enable 2FA</a>
                     </p>
                 </div>
             </div>
@@ -44,10 +44,3 @@
 <ToastHarness />
 <LoaderHarness />
 <ModalHarness />
-
-@code {
-    private void NavigateToTwoFactor()
-    {
-        NavMan.NavigateTo("/Account/Manage/TwoFactorAuthentication", true);
-    }
-}
