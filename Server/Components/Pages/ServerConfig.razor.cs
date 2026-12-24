@@ -22,7 +22,6 @@ public partial class ServerConfig : AuthComponentBase
     private string? _knownProxyToAdd;
 
     private bool _showAdminsOnly;
-    private bool _showMyOrgAdminsOnly = true;
     private string? _trustedCorsOriginSelected;
     private string? _trustedCorsOriginToAdd;
 
@@ -73,8 +72,7 @@ public partial class ServerConfig : AuthComponentBase
             EnsureUserSet();
 
             return _userList.Where(x =>
-                (!_showAdminsOnly || x.IsServerAdmin) &&
-                (!_showMyOrgAdminsOnly || x.OrganizationID == User.OrganizationID));
+                !_showAdminsOnly || x.IsServerAdmin);
         }
     }
 

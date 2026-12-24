@@ -48,15 +48,16 @@ Microsoft's full documentation on the topic can be found here: https://learn.mic
 - If this is the first run, create your account by clicking the `Register` button on the main page.
   - This account will be both the server admin and organization admin.
   - An organization is automatically created for the account.
-    - Organizations are used to group together users, devices, and other data items into a single pool.
-    - By default, only one organization can exist on a server.
-    - The `Register` button will disappear.
-    - People will no longer be able to create accounts on their own.
-    - To allow self-registration, increase the `MaxOrganizationCount` or set it to -1 (see Configuration section).
+    - The `Register` button will disappear, and people can't create accounts on their own.
+    - To add more users, go to the Organization page.
+
+## Upgrading from the Original Remotely
+
+Back up `Remotely.db` first. The first start updates the database and permanently deletes any alerts, API keys, and pending invites.
 
 ## HTTP Logging
 
-You can enable HTTP logging to see all requests and responses in the server logs, including headers. This can be helpful for debugging reverse proxy, API, or SignalR issues. The option can be enabled on the Server Config page.
+You can enable HTTP logging to see all requests and responses in the server logs, including headers. This can be helpful for debugging reverse proxy or SignalR issues. The option can be enabled on the Server Config page.
 
 After changing the above, you must restart the container for the changes to take effect.
 
@@ -89,7 +90,7 @@ The following steps will configure your Windows 11 machine for building the Remo
 
 The first account created will be an admin for both the server and the organization that's created for the account.
 
-An organization admin has access to the Organization page and server log entries specific to his/her organization. A server admin has access to the Server Config page and can see server log entries that don't belong to an organization.
+An organization admin has access to the Organization and Branding pages. A server admin also has access to the Server Config and Server Logs pages.
 
 ## Branding
 
@@ -99,15 +100,13 @@ However, the clients will need to have been built from source with the server UR
 
 ## Configuration
 
-The database provider, connection strings, and ASP.NET Core port are configurable via environment variables in `docker-compose.yml`.
+The connection string and ASP.NET Core port are configurable via environment variables in `docker-compose.yml`.
 
 All other configuration is done in the Server Config page once you're logged in.
 
 - AllowDeviceEnrollment: Whether devices that the server hasn't seen before can connect.  Turn this off after adding all your devices.
-- AllowApiLogin: Whether to allow logging in via the API controller. API access tokens are recommended over this approach.
 - BannedDevices: An array of device IDs, names, or IP addresses to ban. When they try to connect, an uninstall command will immediately be sent back.
 - DataRetentionInDays: How long logs and other data will be kept on the server. Set to -1 to retain indefinitely (not recommended).
-- DBProvider: Determines which of the three connection strings (at the top) will be used. The appropriate DB provider for the database type is automatically loaded in code.
 - EnableWindowsEventLog: Whether to also add server log entries to the Windows Event Log.
 - EnforceAttendedAccess: Clients will be prompted to allow unattended remote control attempts.
 - EnableRemoteControlRecording: Whether to save recordings of remote control sessions on the server.
@@ -115,8 +114,6 @@ All other configuration is done in the Server Config page once you're logged in.
   - Their retention is governed by `DataRetentionInDays`.
 - ForceClientHTTPS: Force installers and desktop clients to use HTTPS scheme, even if forwarded headers is misconfigured.
 - KnownProxies: If your reverse proxy is on a different machine and is forwarding requests to the Remotely server, you will need to add the IP of the reverse proxy server to this array.
-- MaxOrganizationCount: By default, one organization can exist on the server, which is created automatically when the first account is registered. Afterward, self-registration will be disabled.
-  - Set this to -1 or increase it to a specific number to allow multi-tenancy.
 - RedirectToHttps: Whether ASP.NET Core will redirect all traffic from HTTP to HTTPS. This is independent of Caddy, Nginx, and IIS configurations that do the same.
 - RemoteControlNotifyUsers: Whether to show a notification to the end user when an unattended remote control session starts.
 - RemoteControlRequiresAuthentication: Whether the remote control page requires authentication to establish a connection.
@@ -128,11 +125,11 @@ All other configuration is done in the Server Config page once you're logged in.
 - UseHttpLogging: Enables logging for all HTTP requests. Also enables additional log entries in `ClientDownloadsController` regarding the effective scheme, host, and remote IP address as a result of processing forwarded headers.
   - You must explicitly set a log level for `Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware` for this to work. See the [appsettings.json](https://github.com/immense/Remotely/blob/master/Server/appsettings.json) for an example.
 
-## Changing the Database
+## Database
 
-By default, Remotely uses a SQLite database. When first run, it creates a file as specified for the SQLite connection string in appsettings.json.
+Remotely stores everything in a SQLite database. When first run, it creates a file as specified for the SQLite connection string in appsettings.json.
 
-You can change database by changing `DBProvider` in `ApplicationOptions` to `SQLServer` or `PostgreSQL`.
+SQL Server and PostgreSQL are no longer supported.
 
 ## Logging
 
@@ -167,7 +164,7 @@ Ideally, you'd be doing remote control from an actual computer or laptop. Howeve
 
 ## End User Support Page
 
-There's a page at `/get-support` where end users can request support. When the form is submitted, an alert appears on the main page, above the grid.
+There's a page at `/get-support` where end users can request support. When the form is submitted, an email is sent to every user on the server.  This requires the SMTP settings to be filled out on the Server Config page.
 
 A shortcut to this page is placed in the `\Program Files\Remotely\` folder. You can copy it anywhere you like. You can also have it copied to the desktop automatically by using the `-supportshortcut` switch on the installer.
 
@@ -191,107 +188,6 @@ There are a few shortcut keys available when using the console.
 
 The host port (left side) can be configured in `docker-compose.yml`.  The container port (right side) should not be changed. See the [compose docs](https://docs.docker.com/compose/compose-file/05-services/#ports) for details.
 
-## API and Integrations
+## Scheduled Scripts
 
-Remotely has a basic API, which can be browsed at `https://{your_server_url}/swagger`. Most endpoints require authentication via an API access token, which can be created by going to Account - API Access.
-
-When accessing the API from the browser on another website, you'll need to set up CORS in appsettings by adding the website origin URL to the TrustedCorsOrigins array. If you're not familiar with how CORS works, I recommend reading up on it before proceeding. For example, if I wanted to create a login form on https://exmaple.com that logged into the Remotely API, I'd need to add "https://example.com" to the TrustedCorsOrigins.
-
-Each request to the API must have a header named "X-Api-Key". The value should be the API key's ID and secret, separated by a colon (i.e. [ApiKey]:[ApiSecret]).
-
-Below is an example API request:
-
-    POST https://localhost:5001/API/Scripting/ExecuteCommand/PSCore/f2b0a595-5ea8-471b-975f-12e70e0f3497 HTTP/1.1
-    Content-Type: application/json
-    X-Api-Key: 31fb288d-af97-4ce1-ae7b-ceebb98281ac:HLkrKaZGExYvozSPvcACZw9awKkhHnNK
-    User-Agent: PostmanRuntime/7.22.0
-    Accept: */*
-    Cache-Control: no-cache
-    Host: localhost:5001
-    Accept-Encoding: gzip, deflate, br
-    Content-Length: 12
-    Connection: close
-
-    Get-Location
-
-Below are examples of using the cookie-based login API (JavaScript):
-
-    // Log in with one request, then launch remote control with another.
-    fetch("https://localhost:5001/api/Login/", {
-    	method: "post",
-    	credentials: "include",
-    	mode: "cors",
-    	body: '{"email":"email@example.com", "password":"P@ssword1"}',
-    	headers: {
-    		"Content-Type": "application/json",
-    	}
-    }).then(response=>{
-    	if (response.ok) {
-    		fetch("https://localhost:44351/api/RemoteControl/Viewer/b68c24b0-2c67-4524-ad28-dadea7a576a4", {
-    			method: "get",
-    			credentials: "include",
-    			mode: "cors"
-    		}).then(response=>{
-    			if (response.ok) {
-    				response.text().then(url=>{
-    					window.open(url);
-    				})
-    			}
-    		})
-    	}
-    })
-
-    // Log in and launch remote control in the same request.
-    fetch("https://localhost:5001/api/RemoteControl/Viewer/", {
-    	method: "post",
-    	credentials: "include",
-    	mode: "cors",
-    	body: '{"email":"email@example.com", "password":"P@ssword1", "deviceID":"b68c24b0-2c67-4524-ad28-dadea7a576a4"}',
-    	headers: {
-    		"Content-Type": "application/json",
-    	}
-    }).then(response=>{
-    	if (response.ok) {
-    		response.text().then(url=>{
-    			window.open(url);
-    		})
-    	}
-    })
-
-## Alerts
-
-The Alerts API gives you the ability to add monitoring and alerting functionality to your device endpoints. This feature is intended to add basic RMM-type functionality without diverging too far from Remotely's primary purpose.
-
-Alerts can be set up to show a notification on the Remotely website, send an email, and/or perform a separate API request.
-
-To use Alerts, you'd first need to make an API token (or multiple tokens) for your devices to use. Then create a scheduled task or some other recurring script to do the work. Below is an example of how to use PowerShell to create a Scheduled Job that checks the disk space on a daily schedule.
-
-```
-$Trigger = New-JobTrigger -Daily -At "5 AM"
-$Option = New-ScheduledJobOption -RequireNetwork
-
-Register-ScheduledJob -ScriptBlock {
-    $OsDrive = Get-PSDrive -Name C
-    $FreeSpace = $OsDrive.Free / ($OsDrive.Used + $OsDrive.Free)
-    if ($FreeSpace -lt .1) {
-        Invoke-WebRequest -Uri "https://localhost:5001/api/Alerts/Create/" -Method Post -Headers @{
-            X-Api-Key="3e9d8273-1dc1-4303-bd50-7a133e36b9b7:S+82XKZdvg278pSFHWtUklqHENuO5IhH"
-        } -Body @"
-            {
-                "AlertDeviceID": "f2b0a595-5ea8-471b-975f-12e70e0f3497",
-                "AlertMessage": "Low hard drive space. Free Space: $([Math]::Round($FreeSpace * 100))%",
-                "ApiRequestBody": null,
-                "ApiRequestHeaders": null,
-                "ApiRequestMethod": null,
-                "ApiRequestUrl": null,
-                "EmailBody": "Low hard drive space for device Maker.",
-                "EmailSubject": "Hard Drive Space Alert",
-                "EmailTo": "translucency_software@outlook.com",
-                "ShouldAlert": true,
-                "ShouldEmail": true,
-                "ShouldSendApiRequest": false
-            }
-"@ -ContentType "application/json"
-    }
-} -Name "Check OS Drive Space" -Trigger $Trigger -ScheduledJobOption $Option
-```
+Only administrators can create schedules. A scheduled script runs with the access of the person who created the schedule. Each time it runs, the server checks that they can still use the script and access each device. Schedules are only visible to their creator and administrators.

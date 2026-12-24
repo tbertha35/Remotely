@@ -57,6 +57,19 @@ public class ScriptScheduleDispatcher : IScriptScheduleDispatcher
                         continue;
                     }
 
+                    // Scheduled scripts have the same limits as running a script by hand.
+                    // Check them on every run, since the creator's access may have changed.
+                    var creatorResult = await _dataService.GetUserById(schedule.CreatorId);
+                    if (!creatorResult.IsSuccess ||
+                        !(await _dataService.GetSavedScript(schedule.CreatorId, schedule.SavedScriptId)).IsSuccess)
+                    {
+                        _logger.LogWarning(
+                            "Skipping schedule {scheduleName}.  Its creator no longer exists or can't access the script.",
+                            schedule.Name);
+                        await _dataService.AddOrUpdateScriptSchedule(schedule);
+                        continue;
+                    }
+
                     _logger.LogDebug("Creating script run for schedule {scheduleName}.", schedule.Name);
 
                     var scriptRun = new ScriptRun()
@@ -78,6 +91,16 @@ public class ScriptScheduleDispatcher : IScriptScheduleDispatcher
                         .Concat(deviceIdsFromDeviceGroups ?? Array.Empty<string>())
                         .Distinct()
                         .ToArray();
+
+                    var allowedDeviceIds = _dataService.FilterDeviceIdsByUserPermission(deviceIds, creatorResult.Value);
+                    if (allowedDeviceIds.Length < deviceIds.Length)
+                    {
+                        _logger.LogWarning(
+                            "Schedule {scheduleName} includes devices that its creator can't access.  Skipping devices: {deviceIds}",
+                            schedule.Name,
+                            string.Join(", ", deviceIds.Except(allowedDeviceIds)));
+                    }
+                    deviceIds = allowedDeviceIds;
 
                     var onlineDevices = _serviceSessionCache.FilterDevicesByOnlineStatus(deviceIds, true);
 

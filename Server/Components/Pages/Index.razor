@@ -30,8 +30,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var settings = await DataService.GetSettings();
-        _isRegistrationEnabled = settings.MaxOrganizationCount < 0 || DataService.GetOrganizationCount() < settings.MaxOrganizationCount;
+        _isRegistrationEnabled = DataService.GetOrganizationCount() == 0;
         await base.OnInitializedAsync();
     }
 }

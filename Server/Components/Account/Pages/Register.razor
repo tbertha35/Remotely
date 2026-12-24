@@ -80,13 +80,13 @@ else
     protected override async Task OnInitializedAsync()
     {
         Input ??= new();
-        _registrationEnabled = await IsRegistrationEnabled();
+        _registrationEnabled = IsRegistrationEnabled();
         await base.OnInitializedAsync();
     }
 
     public async Task RegisterUser(EditContext editContext)
     {
-        if (!await IsRegistrationEnabled())
+        if (!IsRegistrationEnabled())
         {
             return;
         }
@@ -128,23 +128,22 @@ else
 
     private RemotelyUser CreateUser()
     {
-        var organizationCount = DataService.GetOrganizationCount();
         var user = new RemotelyUser
             {
                 UserName = Input.Email,
                 Email = Input.Email,
-                IsServerAdmin = organizationCount == 0,
+                IsServerAdmin = true,
                 Organization = new Organization()
                 {
                     OrganizationName = string.Empty,
-                    IsDefaultOrganization = organizationCount == 0
+                    IsDefaultOrganization = true
                 },
                 UserOptions = new RemotelyUserOptions(),
                 IsAdministrator = true,
                 LockoutEnabled = true
             };
 
-        if (organizationCount == 0 && HostEnv.IsDevelopment())
+        if (HostEnv.IsDevelopment())
         {
             user.Organization.ID = AppConstants.DebugOrgId;
             user.OrganizationID = AppConstants.DebugOrgId;
@@ -161,12 +160,11 @@ else
         return (IUserEmailStore<RemotelyUser>)UserStore;
     }
 
-    private async Task<bool> IsRegistrationEnabled()
-    {
-        var organizationCount = DataService.GetOrganizationCount();
-        var settings = await DataService.GetSettings();
-        return settings.MaxOrganizationCount < 0 || organizationCount < settings.MaxOrganizationCount;
-    }
+    /// <summary>
+    /// Only the first account can be registered here.  Admins add other users
+    /// on the Organization page.
+    /// </summary>
+    private bool IsRegistrationEnabled() => DataService.GetOrganizationCount() == 0;
 
     private sealed class InputModel
     {

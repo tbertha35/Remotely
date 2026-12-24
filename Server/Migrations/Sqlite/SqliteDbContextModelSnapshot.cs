@@ -278,72 +278,6 @@ namespace Remotely.Server.Migrations.Sqlite
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("Remotely.Shared.Entities.Alert", b =>
-                {
-                    b.Property<string>("ID")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("CreatedOn")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Details")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("DeviceID")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Message")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("OrganizationID")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("UserID")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("ID");
-
-                    b.HasIndex("DeviceID");
-
-                    b.HasIndex("OrganizationID");
-
-                    b.HasIndex("UserID");
-
-                    b.ToTable("Alerts");
-                });
-
-            modelBuilder.Entity("Remotely.Shared.Entities.ApiToken", b =>
-                {
-                    b.Property<string>("ID")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("LastUsed")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Name")
-                        .HasMaxLength(200)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("OrganizationID")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Secret")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("ID");
-
-                    b.HasIndex("OrganizationID");
-
-                    b.ToTable("ApiTokens");
-                });
-
             modelBuilder.Entity("Remotely.Shared.Entities.BrandingInfo", b =>
                 {
                     b.Property<string>("Id")
@@ -490,36 +424,6 @@ namespace Remotely.Server.Migrations.Sqlite
                     b.ToTable("DeviceGroups");
                 });
 
-            modelBuilder.Entity("Remotely.Shared.Entities.InviteLink", b =>
-                {
-                    b.Property<string>("ID")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("DateSent")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("InvitedUser")
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("IsAdmin")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("OrganizationID")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("ResetUrl")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("ID");
-
-                    b.HasIndex("OrganizationID");
-
-                    b.ToTable("InviteLinks");
-                });
-
             modelBuilder.Entity("Remotely.Shared.Entities.KeyValueRecord", b =>
                 {
                     b.Property<Guid>("Key")
@@ -573,9 +477,6 @@ namespace Remotely.Server.Migrations.Sqlite
                     b.Property<string>("FolderPath")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
-
-                    b.Property<bool>("GenerateAlertOnError")
-                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsPublic")
                         .HasColumnType("INTEGER");
@@ -815,9 +716,6 @@ namespace Remotely.Server.Migrations.Sqlite
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("TempPassword")
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("UserOptions")
                         .HasColumnType("TEXT");
 
@@ -939,44 +837,6 @@ namespace Remotely.Server.Migrations.Sqlite
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Remotely.Shared.Entities.Alert", b =>
-                {
-                    b.HasOne("Remotely.Shared.Entities.Device", "Device")
-                        .WithMany("Alerts")
-                        .HasForeignKey("DeviceID")
-                        .OnDelete(DeleteBehavior.ClientCascade)
-                        .IsRequired();
-
-                    b.HasOne("Remotely.Shared.Entities.Organization", "Organization")
-                        .WithMany("Alerts")
-                        .HasForeignKey("OrganizationID")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Remotely.Shared.Entities.RemotelyUser", "User")
-                        .WithMany("Alerts")
-                        .HasForeignKey("UserID")
-                        .OnDelete(DeleteBehavior.ClientCascade)
-                        .IsRequired();
-
-                    b.Navigation("Device");
-
-                    b.Navigation("Organization");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Remotely.Shared.Entities.ApiToken", b =>
-                {
-                    b.HasOne("Remotely.Shared.Entities.Organization", "Organization")
-                        .WithMany("ApiTokens")
-                        .HasForeignKey("OrganizationID")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Organization");
-                });
-
             modelBuilder.Entity("Remotely.Shared.Entities.BrandingInfo", b =>
                 {
                     b.HasOne("Remotely.Shared.Entities.Organization", "Organization")
@@ -1009,17 +869,6 @@ namespace Remotely.Server.Migrations.Sqlite
                         .WithMany("DeviceGroups")
                         .HasForeignKey("OrganizationID")
                         .OnDelete(DeleteBehavior.ClientCascade)
-                        .IsRequired();
-
-                    b.Navigation("Organization");
-                });
-
-            modelBuilder.Entity("Remotely.Shared.Entities.InviteLink", b =>
-                {
-                    b.HasOne("Remotely.Shared.Entities.Organization", "Organization")
-                        .WithMany("InviteLinks")
-                        .HasForeignKey("OrganizationID")
-                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Organization");
@@ -1145,8 +994,6 @@ namespace Remotely.Server.Migrations.Sqlite
 
             modelBuilder.Entity("Remotely.Shared.Entities.Device", b =>
                 {
-                    b.Navigation("Alerts");
-
                     b.Navigation("ScriptResults");
                 });
 
@@ -1157,17 +1004,11 @@ namespace Remotely.Server.Migrations.Sqlite
 
             modelBuilder.Entity("Remotely.Shared.Entities.Organization", b =>
                 {
-                    b.Navigation("Alerts");
-
-                    b.Navigation("ApiTokens");
-
                     b.Navigation("BrandingInfo");
 
                     b.Navigation("DeviceGroups");
 
                     b.Navigation("Devices");
-
-                    b.Navigation("InviteLinks");
 
                     b.Navigation("RemotelyUsers");
 
@@ -1201,8 +1042,6 @@ namespace Remotely.Server.Migrations.Sqlite
 
             modelBuilder.Entity("Remotely.Shared.Entities.RemotelyUser", b =>
                 {
-                    b.Navigation("Alerts");
-
                     b.Navigation("SavedScripts");
 
                     b.Navigation("ScriptSchedules");

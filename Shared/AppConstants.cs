@@ -9,6 +9,5 @@ public class AppConstants
     public const int EmbeddedDataBlockLength = 256;
     public const long MaxUploadFileSize = 100_000_000;
     public const double ScriptRunExpirationMinutes = 30;
-    public const string ApiKeyHeaderName = "X-Api-Key";
     public const string ExpiringTokenHeaderName = "X-Expiring-Token";
 }

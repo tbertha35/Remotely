@@ -24,7 +24,7 @@ public static class FileLoggerDefaults
                 return logsPath;
             }
 
-            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+            if (OperatingSystem.IsLinux())
             {
                 if (EnvironmentHelper.IsDebug)
                 {

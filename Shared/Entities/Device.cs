@@ -13,8 +13,6 @@ public class Device
     [Display(Name = "Agent Version")]
     public string? AgentVersion { get; set; }
 
-    public ICollection<Alert>? Alerts { get; set; }
-
     [StringLength(100)]
     [Sortable]
     [Display(Name = "Alias")]

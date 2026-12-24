@@ -17,12 +17,8 @@ namespace Remotely.Server.Services;
 // TODO: Separate this into domain-specific services.
 public interface IDataService
 {
-    Task AddAlert(string deviceId, string organizationId, string alertMessage, string? details = null);
-
     Task<Result<DeviceGroup>> AddDeviceGroup(string orgId, DeviceGroup deviceGroup);
     Task<Result> AddDeviceToGroup(string deviceId, string groupId);
-    Task<Result<InviteLink>> AddInvite(string orgId, InviteViewModel invite);
-
     Task<Result<Device>> AddOrUpdateDevice(DeviceClientDto device);
 
     Task<Result> AddOrUpdateSavedScript(SavedScript script, string userId);
@@ -44,8 +40,6 @@ public interface IDataService
 
     Task CleanupOldRecords();
 
-    Task<Result<ApiToken>> CreateApiToken(string userName, string tokenName, string secretHash);
-
     Task<Result<Device>> CreateDevice(DeviceSetupOptions options);
 
     Task<Result> CreateUser(string userEmail, bool isAdmin, string organizationId);
@@ -56,15 +50,7 @@ public interface IDataService
     /// </summary>
     Task<Result> EnrollDevice(string deviceId, string organizationId, string secretHash);
 
-    Task DeleteAlert(Alert alert);
-
-    Task DeleteAllAlerts(string orgId, string? userName = null);
-
-    Task<Result> DeleteApiToken(string userName, string tokenId);
-
     Task<Result> DeleteDeviceGroup(string orgId, string deviceGroupId);
-
-    Task<Result> DeleteInvite(string orgId, string inviteId);
 
     Task DeleteSavedScript(Guid scriptId);
 
@@ -84,19 +70,11 @@ public interface IDataService
 
     string[] FilterUsersByDevicePermission(IEnumerable<string> userIds, string deviceId);
 
-    Task<Result<Alert>> GetAlert(string alertId);
-
-    Alert[] GetAlerts(string userId);
-
-    ApiToken[] GetAllApiTokens(string userId);
-
     ScriptResult[] GetAllCommandResults(string orgId);
 
     ScriptResult[] GetAllCommandResultsForUser(string orgId, string userName, string deviceId);
 
     Device[] GetAllDevices(string orgId);
-
-    InviteLink[] GetAllInviteLinks(string organizationId);
 
     ScriptResult[] GetAllScriptResults(string orgId, string deviceId);
 
@@ -105,8 +83,6 @@ public interface IDataService
     RemotelyUser[] GetAllUsersForServer();
 
     Task<RemotelyUser[]> GetAllUsersInOrganization(string orgId);
-
-    Task<Result<ApiToken>> GetApiKey(string keyId);
 
     Task<Result<BrandingInfo>> GetBrandingInfo(string organizationId);
 
@@ -142,8 +118,6 @@ public interface IDataService
     int GetOrganizationCount();
     Task<int> GetOrganizationCountAsync();
 
-    Task<Result<string>> GetOrganizationNameById(string organizationId);
-
     Task<Result<string>> GetOrganizationNameByUserName(string userName);
 
     Task<IEnumerable<ScriptRun>> GetPendingScriptRuns(string deviceId);
@@ -160,7 +134,11 @@ public interface IDataService
 
     Task<Result<ScriptResult>> GetScriptResult(string resultId, string orgId);
 
-    Task<List<ScriptSchedule>> GetScriptSchedules(string organizationId);
+    /// <summary>
+    /// Gets the schedules that the user can manage: all of them for
+    /// administrators, and only their own for everyone else.
+    /// </summary>
+    Task<List<ScriptSchedule>> GetScriptSchedules(RemotelyUser user);
 
     Task<List<ScriptSchedule>> GetScriptSchedulesDue();
 
@@ -180,13 +158,9 @@ public interface IDataService
 
     Task<Result<RemotelyUserOptions>> GetUserOptions(string userName);
 
-    Task<Result> JoinViaInvitation(string userName, string inviteId);
-
     void RemoveDevices(string[] deviceIds);
 
     Task<bool> RemoveUserFromDeviceGroup(string orgId, string groupId, string userId);
-
-    Task<Result> RenameApiToken(string userName, string tokenId, string tokenName);
 
     Task ResetBranding(string organizationId);
 
@@ -196,20 +170,14 @@ public interface IDataService
 
     Task SetDisplayName(RemotelyUser user, string displayName);
 
-    Task SetIsDefaultOrganization(string orgId, bool isDefault);
-
     Task SetIsServerAdmin(string targetUserId, bool isServerAdmin, string callerUserId);
 
     void SetServerVerificationToken(string deviceId, string verificationToken);
-
-    Task<bool> TempPasswordSignIn(string email, string password);
 
     Task UpdateBrandingInfo(
         string organizationId,
         string productName,
         byte[] iconBytes);
-
-    Task<Result<Device>> UpdateDevice(DeviceSetupOptions deviceOptions, string organizationId);
 
     Task UpdateDevice(string deviceId, string? tag, string? alias, string? deviceGroupId, string? notes);
 
@@ -218,7 +186,6 @@ public interface IDataService
     Task UpdateTags(string deviceID, string tags);
 
     Task<Result> UpdateUserOptions(string userName, RemotelyUserOptions options);
-    Task<bool> ValidateApiKey(string keyId, string apiSecret, string requestPath, string remoteIP);
 }
 
 public class DataService : IDataService
@@ -236,41 +203,6 @@ public class DataService : IDataService
         _hostEnvironment = hostEnvironment;
         _appDbFactory = appDbFactory;
         _logger = logger;
-    }
-
-    public async Task AddAlert(string deviceId, string organizationId, string alertMessage, string? details = null)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var users = dbContext.Users
-           .Include(x => x.Alerts)
-           .Where(x => x.OrganizationID == organizationId);
-
-        if (!string.IsNullOrWhiteSpace(deviceId))
-        {
-            var filteredUserIDs = FilterUsersByDevicePermissionInternal(
-                dbContext,
-                users.Select(x => x.Id),
-                deviceId);
-
-            users = users.Where(x => filteredUserIDs.Contains(x.Id));
-        }
-
-        await users.ForEachAsync(x =>
-        {
-            var alert = new Alert()
-            {
-                CreatedOn = DateTimeOffset.Now,
-                DeviceID = deviceId,
-                Message = alertMessage,
-                OrganizationID = organizationId,
-                Details = details
-            };
-            x.Alerts ??= new List<Alert>();
-            x.Alerts.Add(alert);
-        });
-
-        await dbContext.SaveChangesAsync();
     }
 
     public async Task<Result<DeviceGroup>> AddDeviceGroup(string orgId, DeviceGroup deviceGroup)
@@ -329,34 +261,6 @@ public class DataService : IDataService
         await context.SaveChangesAsync();
 
         return Result.Ok();
-    }
-
-    public async Task<Result<InviteLink>> AddInvite(string orgId, InviteViewModel invite)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var organization = dbContext.Organizations
-            .Include(x => x.InviteLinks)
-            .FirstOrDefault(x => x.ID == orgId);
-
-        if (organization is null)
-        {
-            return Result.Fail<InviteLink>("Organization not found.");
-        }
-
-        var inviteLink = new InviteLink()
-        {
-            InvitedUser = invite.InvitedUser?.ToLower(),
-            DateSent = DateTimeOffset.Now,
-            IsAdmin = invite.IsAdmin,
-            Organization = organization,
-            OrganizationID = organization.ID,
-        };
-
-        organization.InviteLinks ??= new List<InviteLink>();
-        organization.InviteLinks.Add(inviteLink);
-        await dbContext.SaveChangesAsync();
-        return Result.Ok(inviteLink);
     }
 
     public async Task<Result<Device>> AddOrUpdateDevice(DeviceClientDto deviceDto)
@@ -681,28 +585,6 @@ public class DataService : IDataService
         await dbContext.SaveChangesAsync();
     }
 
-    public async Task<Result<ApiToken>> CreateApiToken(string userName, string tokenName, string secretHash)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var user = dbContext.Users.FirstOrDefault(x => x.UserName == userName);
-
-        if (user is null)
-        {
-            return Result.Fail<ApiToken>("User not found.");
-        }
-        
-        var newToken = new ApiToken()
-        {
-            Name = tokenName,
-            OrganizationID = user.OrganizationID,
-            Secret = secretHash
-        };
-        dbContext.ApiTokens.Add(newToken);
-        await dbContext.SaveChangesAsync();
-        return Result.Ok(newToken);
-    }
-
     public async Task<Result<Device>> CreateDevice(DeviceSetupOptions options)
     {
         using var dbContext = _appDbFactory.GetContext();
@@ -815,60 +697,6 @@ public class DataService : IDataService
         }
     }
 
-    public async Task DeleteAlert(Alert alert)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        dbContext.Alerts.Remove(alert);
-        await dbContext.SaveChangesAsync();
-    }
-
-    public async Task DeleteAllAlerts(string orgId, string? userName = null)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var alerts = dbContext.Alerts.Where(x => x.OrganizationID == orgId);
-
-        if (!string.IsNullOrWhiteSpace(userName))
-        {
-            var userResult = await GetUserByName(userName);
-
-            if (userResult.IsSuccess)
-            {
-                var userId = userResult.Value.Id;
-                alerts = alerts.Where(x => x.UserID == userId);
-            }
-        }
-
-        dbContext.Alerts.RemoveRange(alerts);
-        await dbContext.SaveChangesAsync();
-    }
-
-    public async Task<Result> DeleteApiToken(string userName, string tokenId)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var user = dbContext.Users.FirstOrDefault(x => x.UserName == userName);
-
-        if (user is null)
-        {
-            return Result.Fail("User not found.");
-        }
-
-        var token = dbContext.ApiTokens.FirstOrDefault(x =>
-            x.OrganizationID == user.OrganizationID &&
-            x.ID == tokenId);
-
-        if (token is null)
-        {
-            return Result.Fail("Token not found.");
-        }
-
-        dbContext.ApiTokens.Remove(token);
-        await dbContext.SaveChangesAsync();
-        return Result.Ok();
-    }
-
     public async Task<Result> DeleteDeviceGroup(string orgId, string deviceGroupID)
     {
         using var dbContext = _appDbFactory.GetContext();
@@ -902,36 +730,6 @@ public class DataService : IDataService
 
         dbContext.DeviceGroups.Remove(deviceGroup);
 
-        await dbContext.SaveChangesAsync();
-        return Result.Ok();
-    }
-
-    public async Task<Result> DeleteInvite(string orgId, string inviteID)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var invite = dbContext.InviteLinks.FirstOrDefault(x =>
-            x.OrganizationID == orgId &&
-            x.ID == inviteID);
-
-        if (invite is null)
-        {
-            return Result.Fail("Invite not found.");
-        }
-
-        var user = dbContext.Users.FirstOrDefault(x => x.UserName == invite.InvitedUser);
-
-        if (user is null)
-        {
-            return Result.Fail("User not found.");
-        }
-
-        if (string.IsNullOrWhiteSpace(user.PasswordHash))
-        {
-            dbContext.Remove(user);
-        }
-
-        dbContext.Remove(invite);
         await dbContext.SaveChangesAsync();
         return Result.Ok();
     }
@@ -1001,7 +799,6 @@ public class DataService : IDataService
             .Include(x => x.DeviceGroups)
             .ThenInclude(x => x.Devices)
             .Include(x => x.Organization)
-            .Include(x => x.Alerts)
             .Include(x => x.SavedScripts)
             .ThenInclude(x => x.ScriptRuns)
             .Include(x => x.SavedScripts)
@@ -1111,55 +908,6 @@ public class DataService : IDataService
         return FilterUsersByDevicePermissionInternal(dbContext, userIds, deviceId);
     }
 
-    public async Task<Result<Alert>> GetAlert(string alertId)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var alert = await dbContext.Alerts
-            .AsNoTracking()
-            .Include(x => x.Device)
-            .Include(x => x.User)
-            .FirstOrDefaultAsync(x => x.ID == alertId);
-
-        if (alert is null)
-        {
-            return Result.Fail<Alert>("Alert not found.");
-        }
-
-        return Result.Ok(alert);
-    }
-
-    public Alert[] GetAlerts(string userId)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        return dbContext.Alerts
-            .AsNoTracking()
-            .Include(x => x.Device)
-            .Include(x => x.User)
-            .Where(x => x.UserID == userId)
-            .OrderByDescending(x => x.CreatedOn)
-            .ToArray();
-    }
-
-    public ApiToken[] GetAllApiTokens(string userId)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var user = dbContext.Users.FirstOrDefault(x => x.Id == userId);
-
-        if (user is null)
-        {
-            return Array.Empty<ApiToken>();
-        }
-
-        return dbContext.ApiTokens
-            .AsNoTracking()
-            .Where(x => x.OrganizationID == user.OrganizationID)
-            .OrderByDescending(x => x.LastUsed)
-            .ToArray();
-    }
-
     public ScriptResult[] GetAllCommandResults(string orgId)
     {
         using var dbContext = _appDbFactory.GetContext();
@@ -1191,16 +939,6 @@ public class DataService : IDataService
         return dbContext.Devices
             .AsNoTracking()
             .Where(x => x.OrganizationID == orgId)
-            .ToArray();
-    }
-
-    public InviteLink[] GetAllInviteLinks(string organizationId)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        return dbContext.InviteLinks
-            .AsNoTracking()
-            .Where(x => x.OrganizationID == organizationId)
             .ToArray();
     }
 
@@ -1257,27 +995,6 @@ public class DataService : IDataService
         return organization.RemotelyUsers.ToArray();
     }
 
-    public async Task<Result<ApiToken>> GetApiKey(string keyId)
-    {
-        if (string.IsNullOrWhiteSpace(keyId))
-        {
-            return Result.Fail<ApiToken>("Key ID cannot be empty.");
-        }
-
-        using var dbContext = _appDbFactory.GetContext();
-
-        var token = await dbContext.ApiTokens
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.ID == keyId);
-
-        if (token is null)
-        {
-            return Result.Fail<ApiToken>("API key not found.");
-        }
-
-        return Result.Ok(token);
-    }
-
     public async Task<Result<BrandingInfo>> GetBrandingInfo(string organizationId)
     {
         if (string.IsNullOrWhiteSpace(organizationId))
@@ -1318,7 +1035,8 @@ public class DataService : IDataService
 
         var org = await dbContext.Organizations
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.IsDefaultOrganization);
+            .OrderByDescending(x => x.IsDefaultOrganization)
+            .FirstOrDefaultAsync();
         
         if (org is null)
         {
@@ -1566,22 +1284,6 @@ public class DataService : IDataService
         return await dbContext.Organizations.CountAsync();
     }
 
-    public async Task<Result<string>> GetOrganizationNameById(string organizationId)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var org = await dbContext.Organizations
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.ID == organizationId);
-
-        if (org is null)
-        {
-            return Result.Fail<string>("Organization not found.");
-        }
-
-        return Result.Ok(org.OrganizationName);
-    }
-
     public async Task<Result<string>> GetOrganizationNameByUserName(string userName)
     {
         if (string.IsNullOrWhiteSpace(userName))
@@ -1729,7 +1431,7 @@ public class DataService : IDataService
         return Result.Ok(result);
     }
 
-    public async Task<List<ScriptSchedule>> GetScriptSchedules(string organizationId)
+    public async Task<List<ScriptSchedule>> GetScriptSchedules(RemotelyUser user)
     {
         using var dbContext = _appDbFactory.GetContext();
         return await dbContext.ScriptSchedules
@@ -1737,7 +1439,9 @@ public class DataService : IDataService
             .Include(x => x.Creator)
             .Include(x => x.Devices)
             .Include(x => x.DeviceGroups)
-            .Where(x => x.OrganizationID == organizationId)
+            .Where(x =>
+                x.OrganizationID == user.OrganizationID &&
+                (user.IsAdministrator || x.CreatorId == user.Id))
             .ToListAsync();
     }
 
@@ -1864,58 +1568,6 @@ public class DataService : IDataService
         return Result.Ok(user.UserOptions ?? new());
     }
 
-    public async Task<Result> JoinViaInvitation(string userName, string inviteId)
-    {
-        if (string.IsNullOrWhiteSpace(userName))
-        {
-            return Result.Fail("Username cannot be empty.");
-        }
-        if (string.IsNullOrWhiteSpace(inviteId))
-        {
-            return Result.Fail("Invite ID cannot be empty.");
-        }
-
-        using var dbContext = _appDbFactory.GetContext();
-
-        var invite = await dbContext.InviteLinks
-            .FirstOrDefaultAsync(x =>
-                x.InvitedUser!.ToLower() == userName.ToLower() &&
-                x.ID == inviteId);
-
-        if (invite is null)
-        {
-            return Result.Fail("Invite not found.");
-        }
-
-        var user = await dbContext.Users
-            .FirstOrDefaultAsync(x => x.UserName == userName);
-
-        if (user is null)
-        {
-            return Result.Fail("User not found.");
-        }
-
-        var organization = await dbContext.Organizations
-            .Include(x => x.RemotelyUsers)
-            .FirstOrDefaultAsync(x => x.ID == invite.OrganizationID);
-
-        if (organization is null)
-        {
-            return Result.Fail("Organization not found.");
-        }
-
-        user.Organization = organization;
-        user.OrganizationID = organization.ID;
-        user.IsAdministrator = invite.IsAdmin;
-        organization.RemotelyUsers.Add(user);
-
-        await dbContext.SaveChangesAsync();
-
-        dbContext.InviteLinks.Remove(invite);
-        dbContext.SaveChanges();
-        return Result.Ok();
-    }
-
     public void RemoveDevices(string[] deviceIDs)
     {
         using var dbContext = _appDbFactory.GetContext();
@@ -1925,7 +1577,6 @@ public class DataService : IDataService
             .Include(x => x.ScriptRuns)
             .Include(x => x.ScriptSchedules)
             .Include(x => x.DeviceGroup)
-            .Include(x => x.Alerts)
             .Where(x => deviceIDs.Contains(x.ID));
 
         dbContext.Devices.RemoveRange(devices);
@@ -1960,30 +1611,6 @@ public class DataService : IDataService
 
         await dbContext.SaveChangesAsync();
         return true;
-    }
-
-    public async Task<Result> RenameApiToken(string userName, string tokenId, string tokenName)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var user = await dbContext.Users.FirstOrDefaultAsync(x => x.UserName == userName);
-        if (user is null)
-        {
-            return Result.Fail("User not found.");
-        }
-
-        var token = await dbContext.ApiTokens.FirstOrDefaultAsync(x =>
-            x.OrganizationID == user.OrganizationID &&
-            x.ID == tokenId);
-
-        if (token is null)
-        {
-            return Result.Fail("API token not found.");
-        }
-
-        token.Name = tokenName;
-        await dbContext.SaveChangesAsync();
-        return Result.Ok();
     }
 
     public async Task ResetBranding(string organizationId)
@@ -2055,25 +1682,6 @@ public class DataService : IDataService
         await dbContext.SaveChangesAsync();
     }
 
-    public async Task SetIsDefaultOrganization(string orgID, bool isDefault)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var organization = await dbContext.Organizations.FindAsync(orgID);
-        if (organization is null)
-        {
-            return;
-        }
-
-        if (isDefault)
-        {
-            await dbContext.Organizations.ForEachAsync(x => x.IsDefaultOrganization = false);
-        }
-
-        organization.IsDefaultOrganization = isDefault;
-        await dbContext.SaveChangesAsync();
-    }
-
     public async Task SetIsServerAdmin(string targetUserId, bool isServerAdmin, string callerUserId)
     {
         using var dbContext = _appDbFactory.GetContext();
@@ -2111,34 +1719,6 @@ public class DataService : IDataService
             device.ServerVerificationToken = verificationToken;
             dbContext.SaveChanges();
         }
-    }
-
-    public async Task<bool> TempPasswordSignIn(string email, string password)
-    {
-        if (string.IsNullOrWhiteSpace(password))
-        {
-            return false;
-        }
-
-        var userResult = await GetUserByName(email);
-
-        if (!userResult.IsSuccess)
-        {
-            return false;
-        }
-
-        var user = userResult.Value;
-
-        using var dbContext = _appDbFactory.GetContext();
-
-        if (user.TempPassword != password)
-        {
-            return false;
-        }
-
-        user.TempPassword = string.Empty;
-        await dbContext.SaveChangesAsync();
-        return true;
     }
 
     public async Task UpdateBrandingInfo(
@@ -2199,26 +1779,6 @@ public class DataService : IDataService
         await dbContext.SaveChangesAsync();
     }
 
-    public async Task<Result<Device>> UpdateDevice(DeviceSetupOptions deviceOptions, string organizationId)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var device = await dbContext.Devices.FindAsync(deviceOptions.DeviceID);
-        if (device == null || device.OrganizationID != organizationId)
-        {
-            return Result.Fail<Device>("Device not found.");
-        }
-
-        var group = await dbContext.DeviceGroups.FirstOrDefaultAsync(x =>
-          x.Name.ToLower() == $"{deviceOptions.DeviceGroupName}".ToLower() &&
-          x.OrganizationID == device.OrganizationID);
-        device.DeviceGroup = group;
-
-        device.Alias = deviceOptions.DeviceAlias;
-        await dbContext.SaveChangesAsync();
-        return Result.Ok(device);
-    }
-
     public async Task<Result> UpdateOrganizationName(string orgId, string newName)
     {
         using var dbContext = _appDbFactory.GetContext();
@@ -2262,33 +1822,6 @@ public class DataService : IDataService
         user.UserOptions = options;
         await dbContext.SaveChangesAsync();
         return Result.Ok();
-    }
-
-    public async Task<bool> ValidateApiKey(string keyId, string apiSecret, string requestPath, string remoteIP)
-    {
-        using var dbContext = _appDbFactory.GetContext();
-
-        var hasher = new PasswordHasher<string>();
-        var token = await dbContext.ApiTokens.FirstOrDefaultAsync(x => x.ID == keyId);
-
-        var isValid = 
-            !string.IsNullOrWhiteSpace(token?.Secret) &&
-            hasher.VerifyHashedPassword(string.Empty, token.Secret, apiSecret) == PasswordVerificationResult.Success;
-
-        if (token is not null)
-        {
-            token.LastUsed = DateTimeOffset.Now;
-            await dbContext.SaveChangesAsync();
-        }
-
-        _logger.LogInformation(
-            "API token used.  Token: {keyId}.  Path: {requestPath}.  Validated: {isValid}.  Remote IP: {remoteIP}", 
-            keyId,
-            requestPath,
-            isValid,
-            remoteIP);
-
-        return isValid;
     }
 
     private async Task<string> AddSharedFileImpl(

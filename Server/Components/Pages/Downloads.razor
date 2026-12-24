@@ -28,28 +28,12 @@
             <a target="_blank" href="/api/ClientDownloads/Desktop/WindowsDesktop-x64/@_organizationId">Windows EXE</a>
         </p>
     </div>
-    <div class="col-sm-6">
-        <strong>Windows (32-Bit)</strong>
-        <p>
-            <a target="_blank" href="/api/ClientDownloads/Desktop/WindowsDesktop-x86/@_organizationId">Windows EXE</a>
-        </p>
-    </div>
     <div class="col-sm-6 mb-3">
         <strong>Linux 64-Bit</strong>
         <p>
             <a target="_blank" href="/api/ClientDownloads/Desktop/UbuntuDesktop/@_organizationId">Ubuntu Executable</a>
         </p>
     </div>
-    @*<div class="col-sm-6 mb-3">
-    <strong>macOS x64 (10.12 - 10.15)</strong>
-    <p>
-    <a target="_blank" href="/api/ClientDownloads/Desktop/MacOS-x64/@_organizationId">macOS x64 Executable</a>
-    </p>
-    <strong>macOS arm64 (11.01)</strong>
-    <p>
-    <a target="_blank" href="/api/ClientDownloads/Desktop/MacOS-arm64/@_organizationId">macOS arm64 Executable</a>
-    </p>
-    </div>*@
 </div>
 
 
@@ -70,13 +54,11 @@
     else
     {
         <div class="col-sm-6 mb-3">
-            <strong>Windows 10 / 11 (64-Bit and 32-Bit)</strong>
+            <strong>Windows 10 / 11 (64-Bit)</strong>
             <p>
                 <a target="_blank" href="/API/ClientDownloads/WindowsInstaller/@_organizationId">Windows PowerShell Installer</a>
                 <br />
                 <a target="_blank" href="/Content/Remotely-Win-x64.zip">Windows x64 Files Only</a>
-                <br />
-                <a target="_blank" href="/Content/Remotely-Win-x86.zip">Windows x86 Files Only</a>
             </p>
 
             <p>
@@ -145,56 +127,6 @@
                 <div class="small">Uninstall:</div>
 
                 <code class="label label-default small">sudo [path]/Install-Ubuntu-x64.sh --uninstall</code>
-            </p>
-        </div>
-
-        <div class="col-sm-6 mb-3">
-            <strong>macOS x64 (10.12 - 10.15)</strong>
-            <p>
-                <a target="_blank" href="/API/ClientDownloads/MacOSInstaller-x64/@_organizationId">macOS x64 Bash Installer</a>
-                <br />
-                <a target="_blank" href="/Content/Remotely-MacOS-x64.zip">macOS x64 Files Only</a>
-            </p>
-
-            <p>
-                <div class="small">Example Install:</div>
-
-                <code class="label label-default small">sudo [path]/Install-MacOS-x64.sh</code>
-            </p>
-            <p>
-                <div class="small">Example Local Install:</div>
-
-                <code class="label label-default small">sudo [path]/Install-MacOS-x64.sh --path [path]/Remotely-MacOS-x64.zip</code>
-            </p>
-            <p>
-                <div class="small">Example Uninstall:</div>
-
-                <code class="label label-default small">sudo [path]/Install-MacOS-x64.sh --uninstall</code>
-            </p>
-        </div>
-
-        <div class="col-sm-6 mb-3">
-            <strong>macOS arm64</strong>
-            <p>
-                <a target="_blank" href="/API/ClientDownloads/MacOSInstaller-arm64/@_organizationId">macOS arm64 Bash Installer</a>
-                <br />
-                <a target="_blank" href="/Content/Remotely-MacOS-arm64.zip">macOS arm64 Files Only</a>
-            </p>
-
-            <p>
-                <div class="small">Example Install:</div>
-
-                <code class="label label-default small">sudo [path]/Install-MacOS-arm64.sh</code>
-            </p>
-            <p>
-                <div class="small">Example Local Install:</div>
-
-                <code class="label label-default small">sudo [path]/Install-MacOS-arm64.sh --path [path]/Remotely-MacOS-arm64.zip</code>
-            </p>
-            <p>
-                <div class="small">Example Uninstall:</div>
-
-                <code class="label label-default small">sudo [path]/Install-MacOS-arm64.sh --uninstall</code>
             </p>
         </div>
     }

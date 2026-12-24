@@ -1,8 +1,8 @@
 ﻿using Remotely.Shared.Extensions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Remotely.Server.Auth;
-using Remotely.Server.Extensions;
 using Remotely.Server.Services;
 using Remotely.Shared.Dtos;
 using System.Text;
@@ -28,33 +28,19 @@ public class ScriptResultsController : ControllerBase
     }
 
     [HttpGet]
-    [ServiceFilter(typeof(ApiAuthorizationFilter))]
-    public ActionResult DownloadAll()
+    [Authorize(Policy = PolicyNames.OrganizationAdminRequired)]
+    public async Task<IActionResult> DownloadAll()
     {
-        if (!Request.Headers.TryGetOrganizationId(out var orgId))
+        var userResult = await _dataService.GetUserByName($"{User.Identity?.Name}");
+        if (!userResult.IsSuccess)
         {
             return Unauthorized();
         }
 
-        var commandResults = _dataService.GetAllCommandResults(orgId);
+        var commandResults = _dataService.GetAllCommandResults(userResult.Value.OrganizationID);
         var content = System.Text.Json.JsonSerializer.Serialize(commandResults);
         return File(Encoding.UTF8.GetBytes(content), "application/octet-stream", "ScriptHistory.json");       
     }
-
-    [HttpGet("{scriptId}")]
-    [ServiceFilter(typeof(ApiAuthorizationFilter))]
-    public ActionResult<FileResult> DownloadResults(string scriptId)
-    {
-        if (!Request.Headers.TryGetOrganizationId(out var orgId))
-        {
-            return Unauthorized();
-        }
-
-        var commandResult = _dataService.GetScriptResult(scriptId, orgId);
-        var content = System.Text.Json.JsonSerializer.Serialize(commandResult);
-        return File(Encoding.UTF8.GetBytes(content), "application/octet-stream", "ScriptResults.json");
-    }
-
 
     [HttpPost]
     [ServiceFilter(typeof(ExpiringTokenFilter))]
@@ -79,14 +65,6 @@ public class ScriptResultsController : ControllerBase
             }
 
             var savedScript = savedScriptResult.Value;
-            if (savedScript.GenerateAlertOnError)
-            {
-                await _dataService.AddAlert(result.DeviceID,
-                    savedScript.OrganizationID,
-                    $"Alert triggered while running script {savedScript.Name}.",
-                    string.Join("\n", errorOut));
-            }
-
             if (savedScript.SendEmailOnError)
             {
                 var deviceResult = await _dataService.GetDevice(

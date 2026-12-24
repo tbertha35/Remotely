@@ -20,16 +20,6 @@ public class DataServiceTests
     private TestData _testData = null!;
 
     [TestMethod]
-    public async Task AddAlert()
-    {
-        await _dataService.AddAlert(_testData.Org1Device1.ID, _testData.Org1Id, "Test Message");
-
-        var alerts = _dataService.GetAlerts(_testData.Org1Admin1.Id);
-
-        Assert.AreEqual("Test Message", alerts.First().Message);
-    }
-
-    [TestMethod]
     public async Task AddOrUpdateDevice()
     {
         var storedDevice = (await _dataService.GetDevice(_newDeviceID)).Value;
@@ -116,6 +106,27 @@ public class DataServiceTests
         Assert.AreEqual(0, _dataService.FilterDeviceIdsByUserPermission(allDevices, _testData.Org1User2).Length);
         Assert.AreEqual(0, _dataService.FilterDeviceIdsByUserPermission(allDevices, _testData.Org2User1).Length);
         Assert.AreEqual(0, _dataService.FilterDeviceIdsByUserPermission(allDevices, _testData.Org2User2).Length);
+    }
+
+    [TestMethod]
+    public async Task GetScriptSchedules_NonAdminsOnlySeeTheirOwn()
+    {
+        foreach (var user in new[] { _testData.Org1Admin1, _testData.Org1User1 })
+        {
+            await _dataService.AddOrUpdateScriptSchedule(new ScriptSchedule()
+            {
+                Name = user.UserName!,
+                CreatorId = user.Id,
+                OrganizationID = _testData.Org1Id
+            });
+        }
+
+        Assert.AreEqual(2, (await _dataService.GetScriptSchedules(_testData.Org1Admin2)).Count);
+        Assert.AreEqual(
+            _testData.Org1User1.Id,
+            (await _dataService.GetScriptSchedules(_testData.Org1User1)).Single().CreatorId);
+        Assert.AreEqual(0, (await _dataService.GetScriptSchedules(_testData.Org1User2)).Count);
+        Assert.AreEqual(0, (await _dataService.GetScriptSchedules(_testData.Org2Admin1)).Count);
     }
 
     [TestMethod]

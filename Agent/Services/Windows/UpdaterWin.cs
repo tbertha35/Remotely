@@ -73,8 +73,7 @@ public class UpdaterWin : IUpdater
             var connectionInfo = _configService.GetConnectionInfo();
             var serverUrl = _configService.GetConnectionInfo().Host;
 
-            var platform = Environment.Is64BitOperatingSystem ? "x64" : "x86";
-            var fileUrl = serverUrl + $"/Content/Remotely-Win-{platform}.zip";
+            var fileUrl = serverUrl + "/Content/Remotely-Win-x64.zip";
 
             using var httpClient = _httpClientFactory.CreateClient();
             using var request = new HttpRequestMessage(HttpMethod.Head, fileUrl);
@@ -132,14 +131,13 @@ public class UpdaterWin : IUpdater
             var zipPath = Path.Combine(updateDir, "RemotelyUpdate.zip");
 
             var installerPath = Path.Combine(updateDir, "Install-Remotely.ps1");
-            var platform = Environment.Is64BitOperatingSystem ? "x64" : "x86";
 
             await _updateDownloader.DownloadFile(
                  $"{serverUrl}/Content/Install-Remotely.ps1",
                  installerPath);
 
             await _updateDownloader.DownloadFile(
-               $"{serverUrl}/api/AgentUpdate/DownloadPackage/win-{platform}",
+               $"{serverUrl}/api/AgentUpdate/DownloadPackage/win-x64",
                zipPath);
 
             _logger.LogInformation("Launching installer to perform update.");

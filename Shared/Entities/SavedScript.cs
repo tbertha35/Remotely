@@ -18,8 +18,6 @@ public class SavedScript
     [StringLength(200)]
     public string? FolderPath { get; set; }
 
-    public bool GenerateAlertOnError { get; set; }
-
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public Guid Id { get; set; }
 

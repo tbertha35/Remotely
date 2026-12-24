@@ -6,8 +6,6 @@ namespace Remotely.Shared.Entities;
 
 public class RemotelyUser : IdentityUser
 {
-    public ICollection<Alert> Alerts { get; set; } = new List<Alert>();
-
     public List<DeviceGroup> DeviceGroups { get; set; } = new();
     public bool IsAdministrator { get; set; }
     public bool IsServerAdmin { get; set; }
@@ -19,8 +17,6 @@ public class RemotelyUser : IdentityUser
 
     public List<SavedScript> SavedScripts { get; set; } = new();
     public List<ScriptSchedule> ScriptSchedules { get; set; } = new();
-
-    public string? TempPassword { get; set; }
 
     public RemotelyUserOptions? UserOptions { get; set; }
 }

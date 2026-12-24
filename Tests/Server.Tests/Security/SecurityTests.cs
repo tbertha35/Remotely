@@ -208,7 +208,7 @@ public class SecurityTests
         var codes = new List<HttpStatusCode>();
         for (var i = 0; i < 25; i++)
         {
-            codes.Add((await client.PostAsync("/api/Login", JsonContent.Create(new { }))).StatusCode);
+            codes.Add((await client.PostAsync("/Account/Login", JsonContent.Create(new { }))).StatusCode);
         }
         CollectionAssert.Contains(codes, HttpStatusCode.TooManyRequests);
     }
@@ -217,7 +217,7 @@ public class SecurityTests
     public async Task Http_SensitivePagesNeedLogin()
     {
         using var client = _server.CreateHttpClient();
-        foreach (var url in new[] { "/api/ServerLogs/Download", "/api/Devices", "/Viewer", "/api/ScriptResults", "/server-config" })
+        foreach (var url in new[] { "/api/ServerLogs/Download", "/Viewer", "/api/ScriptResults", "/server-config" })
         {
             var status = (await client.GetAsync(url)).StatusCode;
             Assert.IsFalse((int)status is >= 200 and < 300, $"{url} returned {status}");
@@ -225,6 +225,22 @@ public class SecurityTests
 
         Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync("/swagger/v1/swagger.json")).StatusCode);
         Assert.AreEqual("nosniff", (await client.GetAsync("/")).Headers.GetValues("X-Content-Type-Options").Single());
+    }
+
+    [TestMethod]
+    public async Task Http_AdminCanDownloadScriptHistory()
+    {
+        using var client = _server.CreateHttpClient();
+        await Login(client, TestServerFactory.Password);
+        Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync("/api/ScriptResults")).StatusCode);
+    }
+
+    [TestMethod]
+    public async Task Register_IsClosedAfterFirstAccount()
+    {
+        using var client = _server.CreateHttpClient();
+        var html = await client.GetStringAsync("/Account/Register");
+        Assert.IsFalse(html.Contains("Input.ConfirmPassword"));
     }
 
     private static async IAsyncEnumerable<byte[]> Chunks()

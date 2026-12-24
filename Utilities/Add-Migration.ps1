@@ -18,8 +18,6 @@ else {
 
 Push-Location $Root
 
-dotnet ef migrations add $MigrationName --context "SqliteDbContext"
-dotnet ef migrations add $MigrationName --context "SqlServerDbContext"
-dotnet ef migrations add $MigrationName --context "PostgreSqlDbContext"
+dotnet ef migrations add $MigrationName --context "SqliteDbContext" --output-dir "Migrations/Sqlite"
 
 Pop-Location

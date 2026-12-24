@@ -44,12 +44,7 @@ if ($OrganizationId) {
 
 $ConnectionInfo = $null
 
-if ([System.Environment]::Is64BitOperatingSystem) {
-	$Platform = "x64"
-}
-else {
-	$Platform = "x86"
-}
+$Platform = "x64"
 
 $InstallPath = "$env:ProgramFiles\Remotely"
 #endregion
@@ -76,6 +71,11 @@ function Run-StartupChecks {
 
 	if (!$HostName -or !$Organization) {
 		Write-Log "Required parameters are missing.  Please try downloading the installer again."
+		Do-Exit
+	}
+
+	if (![System.Environment]::Is64BitOperatingSystem) {
+		Write-Log "Only 64-bit Windows is supported."
 		Do-Exit
 	}
 

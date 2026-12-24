@@ -47,7 +47,7 @@ jobs:
           $Version = "${{ steps.version.outputs.version }}"
           dotnet publish Server/Server.csproj -c Release -r linux-x64 --no-self-contained -o Server/bin/publish /p:Version=$Version /p:FileVersion=$Version
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          foreach ($File in "Remotely-Win-x64.zip", "Remotely-Win-x86.zip", "Win-x64/Remotely_Desktop.exe") {
+          foreach ($File in "Remotely-Win-x64.zip", "Win-x64/Remotely_Desktop.exe") {
             if (!(Test-Path "Server/bin/publish/wwwroot/Content/$File")) { throw "$File is missing from the server output." }
           }
 

@@ -55,38 +55,6 @@ public class ExpiringTokenFilter : ActionFilterAttribute, IAsyncAuthorizationFil
             return;
         }
 
-        if (http.Request.Headers.TryGetValue(AppConstants.ApiKeyHeaderName, out var apiHeaderValue))
-        {
-            var headerComponents = apiHeaderValue.ToString().Split(":");
-            if (headerComponents.Length < 2)
-            {
-                http.Response.StatusCode = (int)HttpStatusCode.Forbidden;
-                context.Result = new UnauthorizedResult();
-                return;
-            };
-
-            var keyId = headerComponents[0].Trim();
-            var secret = headerComponents[1].Trim();
-
-            var isValid = await _dataService.ValidateApiKey(
-                       keyId,
-                       secret,
-                       http.Request.Path,
-                       $"{http.Connection.RemoteIpAddress}");
-
-            if (isValid)
-            {
-                var keyResult = await _dataService.GetApiKey(keyId);
-
-                if (keyResult.IsSuccess)
-                {
-                    _logger.LogDebug("Expiring token authorized via API key.  Key ID: {keyId}.", keyId);
-                    http.Request.Headers["OrganizationID"] = keyResult.Value.OrganizationID;
-                    return;
-                }
-            }
-        }
-
         if (http.Request.Headers.TryGetValue(AppConstants.ExpiringTokenHeaderName, out var expiringToken))
         {
             if (_expiringTokenService.TryGetExpiration(expiringToken.ToString(), out var expiration) &&

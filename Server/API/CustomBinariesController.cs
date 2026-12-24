@@ -12,16 +12,6 @@ public class CustomBinariesController(
     IWebHostEnvironment _hostingEnvironment,
     IEmbeddedServerDataProvider _embeddedData) : ControllerBase
 {
-    [HttpGet("win-x86/desktop/{organizationId}")]
-    public async Task<IActionResult> GetWinX86Desktop(string organizationId)
-    {
-        var embeddedData = await GetEmbeddedData(organizationId);
-        var filePath = Path.Combine(_hostingEnvironment.ContentRootPath, "AppData", "Win-x86", "Remotely_Desktop.exe");
-        var fileName = _embeddedData.GetEncodedFileName(filePath, embeddedData);
-        var rs = System.IO.File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return File(rs, "application/octet-stream", fileName);
-    }
-
     [HttpGet("win-x64/desktop/{organizationId}")]
     public async Task<IActionResult> GetWinX64Desktop(string organizationId)
     {

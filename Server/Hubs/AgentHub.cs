@@ -1,7 +1,6 @@
 ﻿using Remotely.Server.Services;
 using Bitbound.SimpleMessenger;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Caching.Memory;
 using Remotely.Server.Models.Messages;
 using Remotely.Shared;
 using Remotely.Shared.Dtos;
@@ -46,9 +45,6 @@ public class AgentHub : Hub<IAgentHubClient>
         _messenger = messenger;
         _logger = logger;
     }
-
-    // TODO: Replace with new invoke capability in .NET 7 in ScriptingController.
-    public static IMemoryCache ApiScriptResults { get; } = new MemoryCache(new MemoryCacheOptions());
 
     private Device? Device
     {
@@ -354,11 +350,6 @@ public class AgentHub : Hub<IAgentHubClient>
 
         var message = new ScriptResultMessage(result.Value);
         await _messenger.Send(message, $"{result.Value.SenderConnectionID}");
-    }
-
-    public void ScriptResultViaApi(string commandID, string requestID)
-    {
-        ApiScriptResults.Set(requestID, commandID, DateTimeOffset.Now.AddHours(1));
     }
 
     public Task SendConnectionFailedToViewers(List<string> viewerIDs)

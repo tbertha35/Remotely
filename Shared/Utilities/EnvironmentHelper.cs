@@ -14,7 +14,6 @@ public static class EnvironmentHelper
                 case Platform.Windows:
                     return "Remotely_Agent.exe";
                 case Platform.Linux:
-                case Platform.MacOS:
                     return "Remotely_Agent";
                 default:
                     throw new PlatformNotSupportedException();
@@ -31,7 +30,6 @@ public static class EnvironmentHelper
                 case Platform.Windows:
                     return "Remotely_Desktop.exe";
                 case Platform.Linux:
-                case Platform.MacOS:
                     return "Remotely_Desktop";
                 default:
                     throw new PlatformNotSupportedException();
@@ -55,8 +53,6 @@ public static class EnvironmentHelper
 
     public static bool IsLinux => OperatingSystem.IsLinux();
 
-    public static bool IsMac => OperatingSystem.IsMacOS();
-
     public static bool IsWindows => OperatingSystem.IsWindows();
 
     public static Platform Platform
@@ -70,10 +66,6 @@ public static class EnvironmentHelper
             else if (IsLinux)
             {
                 return Platform.Linux;
-            }
-            else if (IsMac)
-            {
-                return Platform.MacOS;
             }
             else
             {

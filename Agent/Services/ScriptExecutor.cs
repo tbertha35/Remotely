@@ -15,7 +15,6 @@ namespace Remotely.Agent.Services;
 
 public interface IScriptExecutor
 {
-    Task RunCommandFromApi(ScriptingShell shell, string requestID, string command, string senderUsername, string authToken, HubConnection hubConnection);
     Task RunCommandFromTerminal(ScriptingShell shell, string command, string authToken, string senderUsername, string senderConnectionID, ScriptInputType scriptInputType, TimeSpan timeout, HubConnection hubConnection);
     Task RunScript(Guid savedScriptId, int scriptRunId, string initiator, ScriptInputType scriptInputType, string authToken);
 }
@@ -36,30 +35,6 @@ public class ScriptExecutor : IScriptExecutor
         _logger = logger;
     }
 
-
-    public async Task RunCommandFromApi(ScriptingShell shell,
-        string requestID,
-        string command,
-        string senderUsername,
-        string authToken,
-        HubConnection hubConnection)
-    {
-        try
-        {
-
-            var result = await ExecuteScriptContent(shell, requestID, command, TimeSpan.FromMinutes(AppConstants.ScriptRunExpirationMinutes));
-
-            result.InputType = ScriptInputType.Api;
-            result.SenderUserName = senderUsername;
-
-            _ = await SendResultsToApi(result, authToken);
-            await hubConnection.SendAsync("ScriptResultViaApi", requestID);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error while running command from API.");
-        }
-    }
 
     public async Task RunCommandFromTerminal(ScriptingShell shell,
                 string command,

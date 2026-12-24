@@ -16,7 +16,7 @@ public partial class SavedScripts : AuthComponentBase
 
     private SavedScript _selectedScript = new() { Name = string.Empty };
     private string _alertMessage = string.Empty;
-    private string _alertOptionsShowClass = string.Empty;
+    private string _errorOptionsShowClass = string.Empty;
     private string _environmentVarsShowClass = string.Empty;
 
     [Inject]
@@ -163,31 +163,31 @@ public partial class SavedScripts : AuthComponentBase
             _environmentVarsShowClass = string.Empty;
         }
     }
-    private void ToggleAlertOptionsShown()
+    private void ToggleErrorOptionsShown()
     {
-        if (string.IsNullOrWhiteSpace(_alertOptionsShowClass))
+        if (string.IsNullOrWhiteSpace(_errorOptionsShowClass))
         {
-            _alertOptionsShowClass = "show";
+            _errorOptionsShowClass = "show";
         }
         else
         {
-            _alertOptionsShowClass = string.Empty;
+            _errorOptionsShowClass = string.Empty;
         }
     }
 
-    private void ShowAlertErrorHelp()
+    private void ShowErrorHelp()
     {
-        ModalService.ShowModal("Script Error Alerts", new[]
+        ModalService.ShowModal("Script Errors", new[]
         {
             "A script will report as having an error if there is anything written to the error output. " +
             "For CMD, WinPS, and Bash, an exit code of anything other than 0 will also trigger an error. " +
             "(The integrated PowerShell Core shell does not use exit codes.)",
 
-            "For PowerShell Core, any text written Warning or Error output will trigger an alert." +
+            "For PowerShell Core, any text written Warning or Error output will trigger an error. " +
             "To manually generate an error based on some logic in your script, use " +
             "'Write-Error' or 'Write-Warning' anywhere in your PowerShell Core script. ",
 
-            "For Windows PowerShell, you can manually trigger an alert by using 'Write-Error'.",
+            "For Windows PowerShell, you can manually trigger an error by using 'Write-Error'.",
 
             "For Bash and CMD, you can exit with any non-zero number."
         });

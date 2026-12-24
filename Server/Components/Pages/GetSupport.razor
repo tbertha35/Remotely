@@ -1,5 +1,6 @@
 ﻿@page "/get-support/{deviceId?}"
 @using System.ComponentModel.DataAnnotations
+@using System.Net
 
 @inject IDataService DataService
 @inject IEmailSenderEx EmailSender
@@ -90,27 +91,34 @@ else
 
         var orgId = deviceResult.Value.OrganizationID;
 
-        var alertParts = new string[]
+        var messageParts = new string[]
         {
             $"{Input.Name} is requesting support.",
+            $"Device: {deviceResult.Value.DeviceName}",
             $"Device ID: {DeviceId}",
             $"Email: {Input.Email}.",
             $"Phone: {Input.Phone}.",
             $"Chat OK: {Input.ChatResponseOk}."
         };
 
-        var alertMessage = string.Join("  ", alertParts);
-        await DataService.AddAlert(DeviceId, orgId, alertMessage);
-
+        // Anyone can submit this form, so don't let them add HTML to the email.
+        var emailMessage = string.Join("<br />", messageParts.Select(WebUtility.HtmlEncode));
         var orgUsers = await DataService.GetAllUsersInOrganization(orgId);
-        var emailMessage = string.Join("<br />", alertParts);
+        var wasSent = false;
         foreach (var user in orgUsers)
         {
             if (string.IsNullOrWhiteSpace(user.Email))
             {
                 continue;
             }
-            await EmailSender.SendEmailAsync(user.Email, "Support Request", emailMessage);
+            wasSent |= await EmailSender.SendEmailAsync(user.Email, "Support Request", emailMessage);
+        }
+
+        if (!wasSent)
+        {
+            _alertClass = "alert-danger";
+            _statusMessage = "Your request couldn't be sent.  Please contact your support person directly.";
+            return;
         }
 
         _alertClass = "alert-success";

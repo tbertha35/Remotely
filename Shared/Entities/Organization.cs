@@ -5,10 +5,6 @@ namespace Remotely.Shared.Entities;
 
 public class Organization
 {
-    public ICollection<Alert> Alerts { get; set; } = [];
-
-    public ICollection<ApiToken> ApiTokens { get; set; } = [];
-
     public BrandingInfo? BrandingInfo { get; set; }
     public string? BrandingInfoId { get; set; }
 
@@ -26,8 +22,6 @@ public class Organization
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public string ID { get; set; } = null!;
-
-    public ICollection<InviteLink> InviteLinks { get; set; } = [];
 
     public bool IsDefaultOrganization { get; set; }
 

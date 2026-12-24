@@ -74,17 +74,17 @@
                         </button>
                     </div>
                     <div class="mt-2 col-12">
-                        <button type="button" class="btn btn-link me-3" @onclick="ToggleAlertOptionsShown">
-                            Alert Options
+                        <button type="button" class="btn btn-link me-3" @onclick="ToggleErrorOptionsShown">
+                            Error Options
                         </button>
                         <button type="button" class="btn btn-link" @onclick="ToggleEnvironmentVarsShown">
                             Environment Variables
                         </button>
                     </div>
-                    <div class="my-2 col-12 collapse @_alertOptionsShowClass">
+                    <div class="my-2 col-12 collapse @_errorOptionsShowClass">
                         <h5>
                             <span class="me-2">On Error</span>
-                            <button class="btn btn-sm btn-secondary" type="button" @onclick="ShowAlertErrorHelp">
+                            <button class="btn btn-sm btn-secondary" type="button" @onclick="ShowErrorHelp">
                                 <span class="oi oi-question-mark" />
                             </button>
                         </h5>
@@ -103,12 +103,6 @@
                                            DisplayName="Send Error Email To"
                                            @bind-Value="_selectedScript.SendErrorEmailTo" />
                                 <ValidationMessage For="() => _selectedScript.SendErrorEmailTo" />
-                            </div>
-                            <div class="mt-2 col-md-6">
-                                <label>Generate Alert</label>
-                                <br />
-                                <InputCheckbox DisplayName="Alert on Error" @bind-Value="_selectedScript.GenerateAlertOnError" />
-                                <ValidationMessage For="() => _selectedScript.GenerateAlertOnError" />
                             </div>
                         </div>
                     </div>

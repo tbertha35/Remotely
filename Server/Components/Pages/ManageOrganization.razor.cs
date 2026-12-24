@@ -6,19 +6,16 @@ using Microsoft.AspNetCore.WebUtilities;
 using Remotely.Server.Components.ModalContents;
 using Remotely.Server.Services;
 using Remotely.Shared.Entities;
-using Remotely.Shared.ViewModels;
 using System.Text;
-using System.Text.Encodings.Web;
 
 namespace Remotely.Server.Components.Pages;
 
 public partial class ManageOrganization : AuthComponentBase
 {
     private readonly List<DeviceGroup> _deviceGroups = new();
-    private readonly List<InviteLink> _invites = new();
     private readonly List<RemotelyUser> _orgUsers = new();
-    private bool _inviteAsAdmin;
-    private string _inviteEmail = string.Empty;
+    private bool _newUserIsAdmin;
+    private string _newUserEmail = string.Empty;
     private bool _isLoading = true;
     private string _newDeviceGroupName = string.Empty;
     private Organization? _organization;
@@ -26,9 +23,6 @@ public partial class ManageOrganization : AuthComponentBase
 
     [Inject]
     private IDataService DataService { get; set; } = null!;
-
-    [Inject]
-    private IEmailSenderEx EmailSender { get; set; } = null!;
 
     [Inject]
     private IJsInterop JsInterop { get; set; } = null!;
@@ -83,49 +77,6 @@ public partial class ManageOrganization : AuthComponentBase
         ToastService.ShowToast("Device group created.");
         _deviceGroups.Add(deviceGroup);
         _newDeviceGroupName = string.Empty;
-    }
-
-    private void DefaultOrgCheckChanged(ChangeEventArgs args)
-    {
-        if (_organization is null)
-        {
-            return;
-        }
-
-        EnsureUserSet();
-
-        if (!User.IsServerAdmin)
-        {
-            return;
-        }
-
-        if (args.Value is not bool isDefault)
-        {
-            return;
-        }
-
-        DataService.SetIsDefaultOrganization(_organization.ID, isDefault);
-        ToastService.ShowToast("Default organization set.");
-    }
-
-    private async Task DeleteInvite(InviteLink invite)
-    {
-        EnsureUserSet();
-
-        if (!User.IsAdministrator)
-        {
-            return;
-        }
-
-        var result = await JsInterop.Confirm("Are you sure you want to delete this invitation?");
-        if (!result)
-        {
-            return;
-        }
-
-        await DataService.DeleteInvite(User.OrganizationID, invite.ID);
-        _invites.RemoveAll(x => x.ID == invite.ID);
-        ToastService.ShowToast("Invitation deleted.");
     }
 
     private async Task DeleteSelectedDeviceGroup()
@@ -193,11 +144,11 @@ public partial class ManageOrganization : AuthComponentBase
         await ModalService.ShowModal("Device Groups", editDeviceGroupsModal);
     }
 
-    private async Task EvaluateInviteInputKeypress(KeyboardEventArgs args)
+    private async Task EvaluateNewUserKeyPress(KeyboardEventArgs args)
     {
         if (args.Key.Equals("Enter", StringComparison.OrdinalIgnoreCase))
         {
-            await SendInvite();
+            await AddUser();
         }
     }
 
@@ -257,10 +208,8 @@ public partial class ManageOrganization : AuthComponentBase
 
         _organization = orgResult.Value;
         _orgUsers.Clear();
-        _invites.Clear();
         _deviceGroups.Clear();
 
-        _invites.AddRange(DataService.GetAllInviteLinks(User.OrganizationID).OrderBy(x => x.InvitedUser));
         _deviceGroups.AddRange(DataService.GetDeviceGroups(UserName).OrderBy(x => x.Name));
         var orgUsers = await DataService.GetAllUsersInOrganization(User.OrganizationID);
         _orgUsers.AddRange(orgUsers.OrderBy(x => x.UserName));
@@ -286,7 +235,7 @@ public partial class ManageOrganization : AuthComponentBase
         });
     }
 
-    private async Task SendInvite()
+    private async Task AddUser()
     {
         EnsureUserSet();
 
@@ -295,74 +244,39 @@ public partial class ManageOrganization : AuthComponentBase
             return;
         }
 
-        if (!DataService.DoesUserExist(_inviteEmail))
+        if (string.IsNullOrWhiteSpace(_newUserEmail))
         {
-            var result = await DataService.CreateUser(_inviteEmail, _inviteAsAdmin, User.OrganizationID);
-            if (result.IsSuccess)
-            {
-                var userResult = await DataService.GetUserByName(_inviteEmail);
-                if (!userResult.IsSuccess)
-                {
-                    ToastService.ShowToast2(userResult.Reason, Enums.ToastType.Warning);
-                    return;
-                }
-
-                var user = userResult.Value;
-
-                await UserManager.ConfirmEmailAsync(user, await UserManager.GenerateEmailConfirmationTokenAsync(user));
-
-                _orgUsers.Add(user);
-
-                _inviteAsAdmin = false;
-                _inviteEmail = string.Empty;
-                ToastService.ShowToast("User account created.");
-                return;
-            }
-            else
-            {
-                ToastService.ShowToast("Create user failed.", classString: "bg-danger");
-                return;
-            }
+            return;
         }
-        else
+
+        if (DataService.DoesUserExist(_newUserEmail))
         {
-
-            var invite = new InviteViewModel()
-            {
-                InvitedUser = _inviteEmail,
-                IsAdmin = _inviteAsAdmin
-            };
-            var newInvite = await DataService.AddInvite(User.OrganizationID, invite);
-
-            if (!newInvite.IsSuccess)
-            {
-                ToastService.ShowToast($"Failed to create invite. {newInvite.Reason}", classString: "bg-danger");
-                return;
-            }
-
-            var inviteURL = $"{NavManager.BaseUri}Invite/{newInvite.Value.ID}";
-            var emailResult = await EmailSender.SendEmailAsync(invite.InvitedUser, "Invitation to Organization in Remotely",
-                    $@"<img src='{NavManager.BaseUri}images/Remotely_Logo.png'/>
-                            <br><br>
-                            Hello!
-                            <br><br>
-                            You've been invited to join an organization in Remotely.
-                            <br><br>
-                            You can join the organization by <a href='{HtmlEncoder.Default.Encode(inviteURL)}'>clicking here</a>.",
-                    User.OrganizationID);
-            if (emailResult)
-            {
-                ToastService.ShowToast("Invitation sent.");
-
-                _inviteAsAdmin = false;
-                _inviteEmail = string.Empty;
-                _invites.Add(newInvite.Value);
-            }
-            else
-            {
-                ToastService.ShowToast("Error sending invititation email.", classString: "bg-danger");
-            }
+            ToastService.ShowToast("User already exists.", classString: "bg-warning");
+            return;
         }
+
+        var result = await DataService.CreateUser(_newUserEmail, _newUserIsAdmin, User.OrganizationID);
+        if (!result.IsSuccess)
+        {
+            ToastService.ShowToast("Create user failed.", classString: "bg-danger");
+            return;
+        }
+
+        var userResult = await DataService.GetUserByName(_newUserEmail.Trim());
+        if (!userResult.IsSuccess)
+        {
+            ToastService.ShowToast2(userResult.Reason, Enums.ToastType.Warning);
+            return;
+        }
+
+        var user = userResult.Value;
+        await UserManager.ConfirmEmailAsync(user, await UserManager.GenerateEmailConfirmationTokenAsync(user));
+
+        _orgUsers.Add(user);
+
+        _newUserIsAdmin = false;
+        _newUserEmail = string.Empty;
+        ToastService.ShowToast("User account created.");
     }
 
     private async Task SetUserIsAdmin(ChangeEventArgs args, RemotelyUser orgUser)
@@ -383,16 +297,6 @@ public partial class ManageOrganization : AuthComponentBase
         ToastService.ShowToast("Administrator value set.");
     }
 
-    private void ShowDefaultOrgHelp()
-    {
-        ModalService.ShowModal("Default Organization", new[]
-        {
-            @"This option is only available for server administrators.  When selected,
-                it sets this organization as the default for the server.  If the organization can't
-                be determined in the quick support apps, they will use the default organization's branding."
-        });
-    }
-
     private void ShowDeviceGroupHelp()
     {
         ModalService.ShowModal("Device Groups", new[]
@@ -404,16 +308,14 @@ public partial class ManageOrganization : AuthComponentBase
         });
     }
 
-    private void ShowInvitesHelp()
+    private void ShowAddUserHelp()
     {
-        ModalService.ShowModal("Invitations", new[]
-       {
-            "All pending invitations will be shown here and can be revoked by deleting them.",
+        ModalService.ShowModal("Add User", new[]
+        {
+            "This creates an account without a password.  Use the Reset Password button in the user " +
+            "table to get a URL that the new user can set their password with.",
 
-            "If a user does not exist, sending an invite will create their account and add them to the current organization. " +
-            "A password reset URL can be generated from the user table.",
-
-            "The Admin checkbox determines if the new user will have administrator privileges in this organization."
+            "The Admin checkbox determines if the new user will have administrator privileges."
         });
     }
 

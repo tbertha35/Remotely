@@ -89,11 +89,6 @@
                     <span class="oi oi-brush" aria-hidden="true"></span> Branding
                 </NavLink>
             </li>
-            <li class="nav-item px-3">
-                <NavLink class="nav-link" href="api-keys">
-                    <span class="oi oi-key" aria-hidden="true"></span> API Keys
-                </NavLink>
-            </li>
 
             @if (_user?.IsServerAdmin == true)
             {
@@ -160,8 +155,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var settings = await DataService.GetSettings();
-        _isRegistrationEnabled = settings.MaxOrganizationCount < 0 || DataService.GetOrganizationCount() < settings.MaxOrganizationCount;
+        _isRegistrationEnabled = DataService.GetOrganizationCount() == 0;
 
         await base.OnInitializedAsync();
 

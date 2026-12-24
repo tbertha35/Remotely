@@ -52,14 +52,8 @@ public class AgentUpdateController : ControllerBase
                 case "win-x64":
                     filePath = Path.Combine(_hostEnv.WebRootPath, "Content", "Remotely-Win-x64.zip");
                     break;
-                case "win-x86":
-                    filePath = Path.Combine(_hostEnv.WebRootPath, "Content", "Remotely-Win-x86.zip");
-                    break;
                 case "linux":
                     filePath = Path.Combine(_hostEnv.WebRootPath, "Content", "Remotely-Linux.zip");
-                    break;
-                case "macos-x64":
-                    filePath = Path.Combine(_hostEnv.WebRootPath, "Content", "Remotely-MacOS-x64.zip");
                     break;
                 default:
                     _logger.LogWarning(

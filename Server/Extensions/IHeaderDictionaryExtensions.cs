@@ -6,8 +6,7 @@ namespace Remotely.Server.Extensions;
 public static class IHeaderDictionaryExtensions
 {
     /// <summary>
-    /// If true, ensures that the user was authorized via <see cref="ApiAuthorizationFilter"/>,
-    /// and is either an Administrator or is using a valid API access token.
+    /// Gets the organization ID of the signed-in user, as set by <see cref="ExpiringTokenFilter"/>.
     /// </summary>
     /// <param name="headers"></param>
     /// <param name="organizationId"></param>

@@ -104,7 +104,7 @@ public partial class ScriptSchedules : AuthComponentBase
     {
         try
         {
-            if (User?.Id != _selectedSchedule.CreatorId)
+            if (!CanDeleteSchedule)
             {
                 ToastService.ShowToast("You can't delete other people's script schedules.", classString: "bg-warning");
                 return;
@@ -187,6 +187,18 @@ public partial class ScriptSchedules : AuthComponentBase
             return;
         }
 
+        // The schedule runs with its creator's access, even if an admin edits it.
+        var creatorId = string.IsNullOrWhiteSpace(_selectedSchedule.CreatorId) ?
+            User.Id :
+            _selectedSchedule.CreatorId;
+
+        var scriptResult = await DataService.GetSavedScript(creatorId, _selectedScript.Id);
+        if (!scriptResult.IsSuccess)
+        {
+            ToastService.ShowToast("The schedule's creator doesn't have access to that script.", classString: "bg-warning");
+            return;
+        }
+
         _selectedSchedule.SavedScriptId = _selectedScript.Id;
 
         if (string.IsNullOrWhiteSpace(_selectedSchedule.CreatorId))
@@ -213,7 +225,7 @@ public partial class ScriptSchedules : AuthComponentBase
         _schedules.Clear();
         if (User is not null)
         {
-            _schedules.AddRange(await DataService.GetScriptSchedules(User.OrganizationID));
+            _schedules.AddRange(await DataService.GetScriptSchedules(User));
         }
     }
 

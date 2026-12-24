@@ -32,12 +32,6 @@ public interface IAgentHubClient
         string senderUsername, 
         string senderConnectionId);
 
-    Task ExecuteCommandFromApi(ScriptingShell shell,
-            string authToken,
-            string requestID,
-            string command,
-            string senderUsername);
-
     Task GetLogs(string senderConnectionId);
 
     Task GetPowerShellCompletions(

@@ -52,41 +52,19 @@ services.AddScoped<IdentityUserAccessor>();
 services.AddScoped<IdentityRedirectManager>();
 services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 
-var dbProvider = appOptions?.DbProvider?.ToLower();
-
-switch (dbProvider)
+// Fail rather than starting with an empty SQLite database if a server
+// was set up with one of the providers that are no longer supported.
+if (!string.Equals(appOptions?.DbProvider, "SQLite", StringComparison.OrdinalIgnoreCase))
 {
-    case "sqlite":
-        services.AddDbContext<AppDb, SqliteDbContext>(
-            contextLifetime: ServiceLifetime.Transient,
-            optionsLifetime: ServiceLifetime.Transient);
-        break;
-
-    case "sqlserver":
-        services.AddDbContext<AppDb, SqlServerDbContext>(
-            contextLifetime: ServiceLifetime.Transient,
-            optionsLifetime: ServiceLifetime.Transient);
-        break;
-
-    case "postgresql":
-        services.AddDbContext<AppDb, PostgreSqlDbContext>(
-            contextLifetime: ServiceLifetime.Transient,
-            optionsLifetime: ServiceLifetime.Transient);
-        break;
-
-    default:
-        throw new InvalidOperationException(
-            $"Invalid DBProvider: {dbProvider}.  Ensure a valid value " +
-            $"is set in appsettings.json or environment variables.");
+    throw new InvalidOperationException(
+        $"Invalid DbProvider: {appOptions?.DbProvider}.  Only SQLite is supported.");
 }
 
-using AppDb appDb = dbProvider switch
-{
-    "sqlite" => new SqliteDbContext(builder.Configuration, builder.Environment),
-    "sqlserver" => new SqlServerDbContext(builder.Configuration, builder.Environment),
-    "postgresql" => new PostgreSqlDbContext(builder.Configuration, builder.Environment),
-    _ => throw new InvalidOperationException($"Invalid DBProvider: {dbProvider}")
-};
+services.AddDbContext<AppDb, SqliteDbContext>(
+    contextLifetime: ServiceLifetime.Transient,
+    optionsLifetime: ServiceLifetime.Transient);
+
+using AppDb appDb = new SqliteDbContext(builder.Configuration, builder.Environment);
 
 // The "dotnet ef" tools run this code too, before the database is up to date.
 if (!EF.IsDesignTime)
@@ -229,13 +207,11 @@ services.AddRateLimiter(options =>
         var path = context.Request.Path;
         var isCredentialRequest =
             HttpMethods.IsPost(context.Request.Method) &&
-            (path.StartsWithSegments("/Account") ||
-             path.StartsWithSegments("/api/Login") ||
-             path.StartsWithSegments("/api/RemoteControl"));
+            path.StartsWithSegments("/Account");
 
         return isCredentialRequest ?
             RateLimitPartition.GetFixedWindowLimiter(
-                $"{context.Connection.RemoteIpAddress}",
+                $"credentials-{context.Connection.RemoteIpAddress}",
                 _ => new FixedWindowRateLimiterOptions()
                 {
                     PermitLimit = 20,
@@ -268,7 +244,6 @@ else
 }
 services.AddSingleton<IAppDbFactory, AppDbFactory>();
 services.AddTransient<IDataService, DataService>();
-services.AddScoped<ApiAuthorizationFilter>();
 services.AddScoped<LocalOnlyFilter>();
 services.AddScoped<ExpiringTokenFilter>();
 services.AddHostedService<DataCleanupService>();

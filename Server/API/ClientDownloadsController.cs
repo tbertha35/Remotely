@@ -1,6 +1,4 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using Remotely.Server.Auth;
-using Remotely.Server.Extensions;
 using Remotely.Server.Services;
 using Remotely.Shared.Extensions;
 using Remotely.Shared.Models;
@@ -42,24 +40,9 @@ public class ClientDownloadsController : ControllerBase
                     var filePath = Path.Combine("Content", "Win-x64", "Remotely_Desktop.exe");
                     return await GetDesktopFile(filePath);
                 }
-            case "WindowsDesktop-x86":
-                {
-                    var filePath = Path.Combine("Content", "Win-x86", "Remotely_Desktop.exe");
-                    return await GetDesktopFile(filePath);
-                }
             case "UbuntuDesktop":
                 {
                     var filePath = Path.Combine("Content", "Linux-x64", "Remotely_Desktop");
-                    return await GetDesktopFile(filePath);
-                }
-            case "MacOS-x64":
-                {
-                    var filePath = Path.Combine("Content", "MacOS-x64", "Remotely_Desktop");
-                    return await GetDesktopFile(filePath);
-                }
-            case "MacOS-arm64":
-                {
-                    var filePath = Path.Combine("Content", "MacOS-arm64", "Remotely_Desktop");
                     return await GetDesktopFile(filePath);
                 }
             default:
@@ -78,40 +61,14 @@ public class ClientDownloadsController : ControllerBase
                     var filePath = Path.Combine("Content", "Win-x64", "Remotely_Desktop.exe");
                     return await GetDesktopFile(filePath, organizationId);
                 }
-            case "WindowsDesktop-x86":
-                {
-                    var filePath = Path.Combine("Content", "Win-x86", "Remotely_Desktop.exe");
-                    return await GetDesktopFile(filePath, organizationId);
-                }
             case "UbuntuDesktop":
                 {
                     var filePath = Path.Combine("Content", "Linux-x64", "Remotely_Desktop");
                     return await GetDesktopFile(filePath, organizationId);
                 }
-            case "MacOS-x64":
-                {
-                    var filePath = Path.Combine("Content", "MacOS-x64", "Remotely_Desktop");
-                    return await GetDesktopFile(filePath);
-                }
-            case "MacOS-arm64":
-                {
-                    var filePath = Path.Combine("Content", "MacOS-arm64", "Remotely_Desktop");
-                    return await GetDesktopFile(filePath);
-                }
             default:
                 return NotFound();
         }
-    }
-
-    [ServiceFilter(typeof(ApiAuthorizationFilter))]
-    [HttpGet("{platformID}")]
-    public async Task<IActionResult> GetInstaller(string platformID)
-    {
-        if (!Request.Headers.TryGetOrganizationId(out var orgId))
-        {
-            return Unauthorized();
-        }
-        return await GetInstallFile(orgId, platformID);
     }
 
     [HttpGet("{platformId}/{organizationId}")]
@@ -209,18 +166,6 @@ public class ClientDownloadsController : ControllerBase
                 case "UbuntuInstaller-x64":
                     {
                         var fileName = "Install-Ubuntu-x64.sh";
-
-                        return await GetBashInstaller(fileName, organizationId);
-                    }
-                case "MacOSInstaller-x64":
-                    {
-                        var fileName = "Install-MacOS-x64.sh";
-
-                        return await GetBashInstaller(fileName, organizationId);
-                    }
-                case "MacOSInstaller-arm64":
-                    {
-                        var fileName = "Install-MacOS-arm64.sh";
 
                         return await GetBashInstaller(fileName, organizationId);
                     }

@@ -243,32 +243,6 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
         }
     }
 
-    public async Task ExecuteCommandFromApi(ScriptingShell shell, string authToken, string requestID, string command, string senderUsername)
-    {
-        try
-        {
-            EnsureHubConnection();
-
-            if (!_isServerVerified)
-            {
-                _logger.LogWarning(
-                    "Command attempted before server was verified.  Shell: {shell}.  Command: {command}.  Sender: {senderUsername}",
-                    shell,
-                    command,
-                    senderUsername);
-                return;
-            }
-
-            await _scriptExecutor
-                .RunCommandFromApi(shell, requestID, command, senderUsername, authToken, _hubConnection)
-                .ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error while executing command from API.");
-        }
-    }
-
     public async Task GetLogs(string senderConnectionId)
     {
         try
@@ -621,7 +595,6 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
 
         _hubConnection.On<ScriptingShell, string, string, string, string>(nameof(ExecuteCommand), ExecuteCommand);
 
-        _hubConnection.On<ScriptingShell, string, string, string, string>(nameof(ExecuteCommandFromApi), ExecuteCommandFromApi);
 
         _hubConnection.On<string>(nameof(GetLogs), GetLogs);
 

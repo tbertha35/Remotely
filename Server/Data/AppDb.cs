@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Remotely.Server.Converters;
 using Remotely.Shared.Entities;
 using Remotely.Shared.Models;
 using System.Text.Json;
@@ -25,13 +24,9 @@ public class AppDb : IdentityDbContext
         _hostEnv = hostEnvironment;
     }
 
-    public DbSet<Alert> Alerts { get; set; }
-
-    public DbSet<ApiToken> ApiTokens { get; set; }
     public DbSet<BrandingInfo> BrandingInfos { get; set; }
     public DbSet<DeviceGroup> DeviceGroups { get; set; }
     public DbSet<Device> Devices { get; set; }
-    public DbSet<InviteLink> InviteLinks { get; set; }
     public DbSet<KeyValueRecord> KeyValueRecords { get; set; }
     public DbSet<Organization> Organizations { get; set; }
     public DbSet<SavedScript> SavedScripts { get; set; }
@@ -76,19 +71,10 @@ public class AppDb : IdentityDbContext
             .WithOne(x => x.Organization)
             .OnDelete(DeleteBehavior.ClientCascade);
         builder.Entity<Organization>()
-            .HasMany(x => x.InviteLinks)
-            .WithOne(x => x.Organization);
-        builder.Entity<Organization>()
             .HasMany(x => x.SharedFiles)
             .WithOne(x => x.Organization)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.ClientSetNull);
-        builder.Entity<Organization>()
-            .HasMany(x => x.ApiTokens)
-            .WithOne(x => x.Organization);
-        builder.Entity<Organization>()
-            .HasMany(x => x.Alerts)
-            .WithOne(x => x.Organization);
         builder.Entity<Organization>()
             .HasMany(x => x.ScriptRuns)
             .WithOne(x => x.Organization)
@@ -114,11 +100,6 @@ public class AppDb : IdentityDbContext
         builder.Entity<RemotelyUser>()
             .HasMany(x => x.DeviceGroups)
             .WithMany(x => x.Users);
-
-        builder.Entity<RemotelyUser>()
-            .HasMany(x => x.Alerts)
-            .WithOne(x => x.User)
-            .OnDelete(DeleteBehavior.ClientCascade);
 
         builder.Entity<RemotelyUser>()
             .Property(x => x.UserOptions)
@@ -153,11 +134,6 @@ public class AppDb : IdentityDbContext
 
         builder.Entity<Device>()
             .HasIndex(x => x.DeviceName);
-
-        builder.Entity<Device>()
-            .HasMany(x => x.Alerts)
-            .WithOne(x => x.Device)
-            .OnDelete(DeleteBehavior.ClientCascade);
 
         builder.Entity<Device>()
             .HasMany(x => x.ScriptRuns)
@@ -235,13 +211,9 @@ public class AppDb : IdentityDbContext
             .OnDelete(DeleteBehavior.ClientSetNull);
 
 
-        var isSqlite = Database.IsSqlite();
-        var isPostgres = Database.IsNpgsql();
-        
-        if (isSqlite || isPostgres)
+        if (Database.IsSqlite())
         {
-            // SQLite and PostgreSQL don't support DateTimeOffset natively (or don't support
-            // it correctly), so we need to use a converter.
+            // SQLite doesn't support DateTimeOffset natively, so we need to use a converter.
             foreach (var entityType in builder.Model.GetEntityTypes())
             {
                 if (entityType.IsKeyless)
@@ -257,24 +229,13 @@ public class AppDb : IdentityDbContext
 
                 foreach (var property in properties)
                 {
-                    if (isSqlite)
-                    {
-                        builder
-                             .Entity(entityType.Name)
-                             .Property(property.Name)
-                             .HasConversion(new DateTimeOffsetToStringConverter());
-                    }
-                    else if (isPostgres)
-                    {
-                        builder
-                             .Entity(entityType.Name)
-                             .Property(property.Name)
-                             .HasConversion(new PostgresDateTimeOffsetConverter());
-                    }
+                    builder
+                        .Entity(entityType.Name)
+                        .Property(property.Name)
+                        .HasConversion(new DateTimeOffsetToStringConverter());
                 }
             }
         }
-
     }
 
     private static string[] DeserializeStringArray(string value, JsonSerializerOptions jsonOptions)

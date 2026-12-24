@@ -5,6 +5,7 @@ using Remotely.Server.Hubs;
 using Remotely.Server.Services;
 using Remotely.Shared.Entities;
 using Remotely.Shared.Enums;
+using Remotely.Shared.Primitives;
 using Remotely.Shared.Utilities;
 using System;
 using System.Collections.Generic;
@@ -76,6 +77,16 @@ public class ScriptScheduleDispatcherTests
             x.Contains(_testData.Org1Device2.ID)
         ))).Returns(new List<Device>() { _testData.Org1Device1, _testData.Org1Device2 });
 
+        _dataService
+            .Setup(x => x.GetUserById(_testData.Org1User1.Id))
+            .ReturnsAsync(Result.Ok(_testData.Org1User1));
+        _dataService
+            .Setup(x => x.GetSavedScript(_testData.Org1User1.Id, _savedScript.Id))
+            .ReturnsAsync(Result.Ok(_savedScript));
+        _dataService
+            .Setup(x => x.FilterDeviceIdsByUserPermission(It.IsAny<string[]>(), _testData.Org1User1))
+            .Returns((string[] ids, RemotelyUser _) => ids);
+
         _circuitConnection = new Mock<ICircuitConnection>();
         _serviceSessionCache = new Mock<IAgentHubSessionCache>();
         _logger = new Mock<ILogger<ScriptScheduleDispatcher>>();
@@ -111,6 +122,9 @@ public class ScriptScheduleDispatcherTests
             x.ScheduleId == _schedule1.Id &&
             x.Devices!.Exists(d => d.ID == _testData.Org1Device1.ID) &&
             x.Devices!.Exists(d => d.ID == _testData.Org1Device2.ID))));
+        _dataService.Verify(x => x.GetUserById(_testData.Org1User1.Id), Times.Once);
+        _dataService.Verify(x => x.GetSavedScript(_testData.Org1User1.Id, _savedScript.Id), Times.Once);
+        _dataService.Verify(x => x.FilterDeviceIdsByUserPermission(It.IsAny<string[]>(), _testData.Org1User1), Times.Once);
         _dataService.VerifyNoOtherCalls();
 
         _circuitConnection.Verify(x => x.RunScript(
@@ -121,5 +135,54 @@ public class ScriptScheduleDispatcherTests
             true
         ), Times.Once);
         _circuitConnection.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public async Task DispatchPendingScriptRuns_GivenCreatorLostDeviceAccess_SkipsDevice()
+    {
+        var allowedIds = new[] { _testData.Org1Device1.ID };
+        _dataService
+            .Setup(x => x.FilterDeviceIdsByUserPermission(It.IsAny<string[]>(), _testData.Org1User1))
+            .Returns(allowedIds);
+        _dataService
+            .Setup(x => x.GetDevices(It.IsAny<IEnumerable<string>>()))
+            .Returns((IEnumerable<string> ids) => ids.Select(id => new Device() { ID = id }).ToList());
+
+        Time.Adjust(TimeSpan.FromMinutes(5));
+        await _dispatcher.DispatchPendingScriptRuns();
+
+        _serviceSessionCache.Verify(x => x.FilterDevicesByOnlineStatus(allowedIds, true), Times.Once);
+        _dataService.Verify(x => x.AddScriptRun(It.Is<ScriptRun>(run =>
+            run.Devices!.Single().ID == _testData.Org1Device1.ID)), Times.Once);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task DispatchPendingScriptRuns_GivenCreatorOrScriptUnavailable_DoesNotRun(bool creatorExists)
+    {
+        if (creatorExists)
+        {
+            _dataService
+                .Setup(x => x.GetSavedScript(_testData.Org1User1.Id, _savedScript.Id))
+                .ReturnsAsync(Result.Fail<SavedScript>("Script not found."));
+        }
+        else
+        {
+            _dataService
+                .Setup(x => x.GetUserById(_testData.Org1User1.Id))
+                .ReturnsAsync(Result.Fail<RemotelyUser>("User not found."));
+        }
+
+        Time.Adjust(TimeSpan.FromMinutes(5));
+        await _dispatcher.DispatchPendingScriptRuns();
+
+        _dataService.Verify(x => x.AddScriptRun(It.IsAny<ScriptRun>()), Times.Never);
+        _circuitConnection.VerifyNoOtherCalls();
+
+        // It should wait for the next interval instead of retrying constantly.
+        _dataService.Verify(x => x.AddOrUpdateScriptSchedule(_schedule1), Times.Once);
+        Assert.IsTrue(_schedule1.NextRun > Time.Now);
+        Assert.IsFalse(_schedule1.LastRun.HasValue);
     }
 }
