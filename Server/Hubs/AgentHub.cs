@@ -16,6 +16,7 @@ namespace Remotely.Server.Hubs;
 public class AgentHub : Hub<IAgentHubClient>
 {
     private readonly IDataService _dataService;
+    private readonly IDeviceAuthenticator _deviceAuthenticator;
     private readonly ICircuitManager _circuitManager;
     private readonly IExpiringTokenService _expiringTokenService;
     private readonly ILogger<AgentHub> _logger;
@@ -32,8 +33,10 @@ public class AgentHub : Hub<IAgentHubClient>
         IExpiringTokenService expiringTokenService,
         IRemoteControlSessionCache remoteControlSessionCache,
         IMessenger messenger,
+        IDeviceAuthenticator deviceAuthenticator,
         ILogger<AgentHub> logger)
     {
+        _deviceAuthenticator = deviceAuthenticator;
         _dataService = dataService;
         _serviceSessionCache = serviceSessionCache;
         _viewerHubContext = viewerHubContext;
@@ -174,6 +177,12 @@ public class AgentHub : Hub<IAgentHubClient>
                 return false;
             }
 
+            var authResult = await _deviceAuthenticator.Authenticate(device);
+            if (!authResult.IsSuccess)
+            {
+                return false;
+            }
+
             var result = await _dataService.AddOrUpdateDevice(device);
             if (!result.IsSuccess)
             {
@@ -212,6 +221,15 @@ public class AgentHub : Hub<IAgentHubClient>
 
     public async Task DeviceHeartbeat(DeviceClientDto device)
     {
+        // The connection was already authenticated in DeviceCameOnline.  Make
+        // sure it isn't trying to report on behalf of a different device.
+        if (Device is null || device.ID != Device.ID)
+        {
+            _logger.LogWarning("Heartbeat rejected for device ID {deviceId}.", device.ID);
+            Context.Abort();
+            return;
+        }
+
         if (await CheckForDeviceBan(device.ID, device.DeviceName))
         {
             return;

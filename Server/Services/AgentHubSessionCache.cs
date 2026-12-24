@@ -74,7 +74,8 @@ public class AgentHubSessionCache : IAgentHubSessionCache
         if (_connectionIdToDeviceLookup.TryRemove(connectionId, out var lookupResult))
         {
             device = lookupResult;
-            _ = _deviceIdToConnectionIdLookup.TryRemove(lookupResult.ID, out _);
+            // Only remove the lookup if the device hasn't already reconnected.
+            _ = _deviceIdToConnectionIdLookup.TryRemove(new KeyValuePair<string, string>(lookupResult.ID, connectionId));
             return true;
         }
 

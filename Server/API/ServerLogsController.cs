@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Remotely.Server.Auth;
 using Remotely.Server.Services;
 
@@ -19,7 +20,8 @@ public class ServerLogsController : ControllerBase
         _logger = logger;
     }
 
-    [ServiceFilter(typeof(ApiAuthorizationFilter))]
+    // These logs cover the whole server, not just the caller's organization.
+    [Authorize(Policy = PolicyNames.ServerAdminRequired)]
     [HttpGet("Download")]
     public async Task<IActionResult> Download()
     {

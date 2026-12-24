@@ -2,13 +2,12 @@
 
 A remote control and remote scripting solution, built with .NET, Blazor, and SignalR Core.
 
-[![Build Status](https://dev.azure.com/immybot/Remotely/_apis/build/status%2Fimmense.Remotely?branchName=master)](https://dev.azure.com/immybot/Remotely/_build/latest?definitionId=2&branchName=master)
-[![Tests](https://github.com/immense/Remotely/actions/workflows/run_tests.yml/badge.svg?branch=master)](https://github.com/immense/Remotely/actions/workflows/run_tests.yml)
+This is a maintained fork of [immense/Remotely](https://github.com/immense/Remotely).
 
 ## Project Links
 
 Subreddit: https://www.reddit.com/r/remotely_app/  
-Docker: https://hub.docker.com/r/immybot/remotely  
+Docker: https://github.com/tbertha35/Remotely/pkgs/container/remotely  
 Tutorial: https://www.youtube.com/watch?v=t-TFvr7sZ6M (Thanks, @bmcgonag!)
 
 ![image](.github/media/ask-remote.png)
@@ -17,8 +16,10 @@ Tutorial: https://www.youtube.com/watch?v=t-TFvr7sZ6M (Thanks, @bmcgonag!)
 
 ```
 mkdir -p /var/www/remotely
-wget -q https://raw.githubusercontent.com/immense/Remotely/master/docker-compose/docker-compose.yml
-docker-compose up -d
+wget -q https://raw.githubusercontent.com/tbertha35/Remotely/master/docker-compose/docker-compose.yml
+# The server runs as a non-root user (ID 1654), which needs to own the data folder.
+sudo chown -R 1654:1654 /var/www/remotely
+docker compose up -d
 ```
 
 ## Important: HTTPS and Reverse Proxies
@@ -79,7 +80,7 @@ The following steps will configure your Windows 11 machine for building the Remo
   - Link: https://git-scm.com/downloads
 - Install the latest LTS Node:
   - Link: https://nodejs.org/
-- Clone the git repository: `git clone https://github.com/immense/Remotely --recurse`
+- Clone the git repository: `git clone https://github.com/tbertha35/Remotely`
 - When debugging, the agent will use a pre-defined device ID and connect to https://localhost:5001.
 - In development environment, the server will assign all connecting agents to the first organization.
 - The above two allow you to debug the agent and server together, and see your device in the list.
@@ -102,6 +103,7 @@ The database provider, connection strings, and ASP.NET Core port are configurabl
 
 All other configuration is done in the Server Config page once you're logged in.
 
+- AllowDeviceEnrollment: Whether devices that the server hasn't seen before can connect.  Turn this off after adding all your devices.
 - AllowApiLogin: Whether to allow logging in via the API controller. API access tokens are recommended over this approach.
 - BannedDevices: An array of device IDs, names, or IP addresses to ban. When they try to connect, an uninstall command will immediately be sent back.
 - DataRetentionInDays: How long logs and other data will be kept on the server. Set to -1 to retain indefinitely (not recommended).

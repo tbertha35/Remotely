@@ -91,10 +91,10 @@ function Run-StartupChecks {
 			$Params += " -ServerUrl $ServerUrl"
 		}
 		if ($DeviceAlias) {
-			$Params += " -DeviceAlias $DeviceAlias"
+			$Params += " -DeviceAlias `"$DeviceAlias`""
 		}
 		if ($DeviceGroup) {
-			$Params += " -DeviceGroup $DeviceGroup"
+			$Params += " -DeviceGroup `"$DeviceGroup`""
 		}
 		if ($Path) {
 			$Params += " -Path `"$Path`""
@@ -122,11 +122,22 @@ function Uninstall-Remotely {
 	Remove-NetFirewallRule -Name "Remotely Desktop Unattended" -ErrorAction SilentlyContinue
 }
 
+function New-PrivateDirectory {
+	# Only administrators can access this folder, so other users can't swap the files before they're installed.
+	$Dir = "$env:TEMP\Remotely-$([System.Guid]::NewGuid().ToString('N'))"
+	$Security = New-Object System.Security.AccessControl.DirectorySecurity
+	$Security.SetSecurityDescriptorSddlForm("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	[System.IO.Directory]::CreateDirectory($Dir, $Security) | Out-Null
+	return $Dir
+}
+
 function Install-Remotely {
+	$WorkDir = New-PrivateDirectory
 	$HeadResponse = Invoke-WebRequest -Uri "$HostName/Content/Remotely-Win-$Platform.zip" -Method Head -UseBasicParsing
 	$ETag = $HeadResponse.Headers["ETag"]
 	if (!$Etag) {
 		Write-Log "Failed to get ETag from server.  Aborting install."
+		Do-Exit
 	}
 
 	if ((Test-Path -Path "$InstallPath") -and (Test-Path -Path "$InstallPath\ConnectionInfo.json")) {
@@ -157,17 +168,18 @@ function Install-Remotely {
 
 	if ($Path) {
 		Write-Log "Copying install files..."
-		Copy-Item -Path $Path -Destination "$env:TEMP\Remotely-Win-$Platform.zip"
+		Copy-Item -Path $Path -Destination "$WorkDir\Remotely-Win-$Platform.zip"
+		Remove-Item -Path $Path -Force -ErrorAction SilentlyContinue
 
 	}
 	else {
 		$ProgressPreference = 'SilentlyContinue'
 		Write-Log "Downloading client..."
-		Invoke-WebRequest -Uri "$HostName/Content/Remotely-Win-$Platform.zip" -OutFile "$env:TEMP\Remotely-Win-$Platform.zip" -UseBasicParsing
+		Invoke-WebRequest -Uri "$HostName/Content/Remotely-Win-$Platform.zip" -OutFile "$WorkDir\Remotely-Win-$Platform.zip" -UseBasicParsing
 		$ProgressPreference = 'Continue'
 	}
 
-	if (!(Test-Path -Path "$env:TEMP\Remotely-Win-$Platform.zip")) {
+	if (!(Test-Path -Path "$WorkDir\Remotely-Win-$Platform.zip")) {
 		Write-Log "Client files failed to download."
 		Do-Exit
 	}
@@ -175,9 +187,12 @@ function Install-Remotely {
 	Stop-Remotely
 	Get-ChildItem -Path $InstallPath | Where-Object { $_.Name -notlike "ConnectionInfo.json" } | Remove-Item -Recurse -Force
 
-	Expand-Archive -Path "$env:TEMP\Remotely-Win-$Platform.zip" -DestinationPath "$InstallPath" -Force
+	Expand-Archive -Path "$WorkDir\Remotely-Win-$Platform.zip" -DestinationPath "$InstallPath" -Force
+	Remove-Item -Path $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
 
 	New-Item -ItemType File -Path "$InstallPath\ConnectionInfo.json" -Value (ConvertTo-Json -InputObject $ConnectionInfo) -Force
+	# This file holds the secret that identifies this device, so block standard users from reading it.
+	& icacls.exe "$InstallPath\ConnectionInfo.json" /inheritance:r /grant "*S-1-5-18:F" "*S-1-5-32-544:F" | Out-Null
 
 	New-Item -ItemType File -Path "$InstallPath\etag.txt" -Value $ETag -Force
 

@@ -124,6 +124,12 @@ public class DevicesController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] DeviceSetupOptions deviceOptions)
     {
+        var settings = await _dataService.GetSettings();
+        if (!settings.AllowDeviceEnrollment)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, "New device enrollment is disabled.");
+        }
+
         var result = await _dataService.CreateDevice(deviceOptions);
         _logger.LogResult(result);
 

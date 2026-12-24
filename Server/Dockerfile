@@ -1,11 +1,18 @@
-FROM mcr.microsoft.com/dotnet/aspnet:8.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
 
-EXPOSE ${ASPNETCORE_HTTP_PORTS}
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends curl \
+  && rm -rf /var/lib/apt/lists/*
 
-RUN apt -y update && apt -y install curl
 COPY Server/bin/publish /app
-
 WORKDIR /app
+
+# The app runs as a non-root user and can only write to AppData.
+RUN mkdir -p /app/AppData && chown -R $APP_UID:$APP_UID /app/AppData
+USER $APP_UID
+
+ENV ASPNETCORE_HTTP_PORTS=5000
+EXPOSE 5000
 
 ENTRYPOINT ["dotnet", "Remotely_Server.dll"]
 

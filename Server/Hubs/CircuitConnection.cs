@@ -260,6 +260,8 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         var session = new RemoteControlSession()
         {
             UnattendedSessionId = sessionId,
+            AccessKey = accessKey,
+            Mode = RemoteControlMode.Unattended,
             UserConnectionId = ConnectionId,
             AgentConnectionId = serviceConnectionId,
             DeviceId = deviceId,

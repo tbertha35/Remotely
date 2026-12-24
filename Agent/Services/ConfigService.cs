@@ -5,6 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace Remotely.Agent.Services;
@@ -19,6 +21,7 @@ public class ConfigService : IConfigService
 {
     private static readonly object _fileLock = new();
     private readonly string _debugGuid = "f2b0a595-5ea8-471b-975f-12e70e0f3497";
+    private readonly string _processSecret = GenerateSecret();
     private readonly ILogger<ConfigService> _logger;
     private ConnectionInfo? _connectionInfo;
 
@@ -69,7 +72,10 @@ public class ConfigService : IConfigService
                 {
                     DeviceID = deviceID,
                     Host = hostName,
-                    OrganizationID = orgID
+                    OrganizationID = orgID,
+                    DeviceSecret = CommandLineArgs.TryGetValue("secret", out var secret) ?
+                        secret :
+                        _processSecret
                 };
             }
 
@@ -79,7 +85,8 @@ public class ConfigService : IConfigService
                 {
                     DeviceID = _debugGuid,
                     Host = "http://localhost:5000",
-                    OrganizationID = AppConstants.DebugOrgId
+                    OrganizationID = AppConstants.DebugOrgId,
+                    DeviceSecret = $"debug-only-{_debugGuid}"
                 };
             }
 
@@ -94,6 +101,17 @@ public class ConfigService : IConfigService
                         throw new InvalidOperationException("Config file does not exist.");
                     }
                     _connectionInfo = JsonSerializer.Deserialize<ConnectionInfo>(File.ReadAllText("ConnectionInfo.json"));
+
+                    if (_connectionInfo is not null)
+                    {
+                        RestrictFileAccess();
+
+                        if (string.IsNullOrWhiteSpace(_connectionInfo.DeviceSecret))
+                        {
+                            _connectionInfo.DeviceSecret = GenerateSecret();
+                            SaveConnectionInfo(_connectionInfo);
+                        }
+                    }
                 }
             }
         }
@@ -117,6 +135,41 @@ public class ConfigService : IConfigService
         {
             _connectionInfo = connectionInfo;
             File.WriteAllText("ConnectionInfo.json", JsonSerializer.Serialize(connectionInfo));
+            RestrictFileAccess();
+        }
+    }
+
+    private static string GenerateSecret()
+    {
+        return Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    }
+
+    /// <summary>
+    /// The file contains the device secret, so standard users shouldn't be able to read it.
+    /// </summary>
+    private void RestrictFileAccess()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                using var identity = WindowsIdentity.GetCurrent();
+                if (!identity.IsSystem)
+                {
+                    // Not running as the service.  Don't lock out the developer.
+                    return;
+                }
+
+                new FileInfo("ConnectionInfo.json").SetAccessControl(PrivateDirectory.CreateFileSecurity());
+            }
+            else
+            {
+                File.SetUnixFileMode("ConnectionInfo.json", UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to restrict access to the connection info file.");
         }
     }
 }

@@ -17,7 +17,7 @@ namespace Remotely.Server.Migrations.SqlServer
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.2")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -404,6 +404,10 @@ namespace Remotely.Server.Migrations.SqlServer
 
                     b.Property<string>("DeviceName")
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("DeviceSecretHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("Drives")
                         .HasColumnType("nvarchar(max)");

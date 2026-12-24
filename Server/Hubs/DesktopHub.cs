@@ -4,6 +4,8 @@ using Remotely.Server.Services;
 using Remotely.Shared.Enums;
 using Remotely.Shared.Interfaces;
 using Microsoft.AspNetCore.SignalR;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Remotely.Server.Hubs;
 
@@ -70,7 +72,6 @@ public class DesktopHub : Hub<IDesktopHubClient>
 
         SessionInfo.Mode = RemoteControlMode.Attended;
 
-        var random = new Random();
         var sessionId = string.Empty;
 
         while (true)
@@ -78,7 +79,7 @@ public class DesktopHub : Hub<IDesktopHubClient>
             sessionId = "";
             for (var i = 0; i < 3; i++)
             {
-                sessionId += random.Next(0, 999).ToString().PadLeft(3, '0');
+                sessionId += RandomNumberGenerator.GetInt32(0, 1000).ToString().PadLeft(3, '0');
             }
 
             SessionInfo.AttendedSessionId = sessionId;
@@ -205,24 +206,28 @@ public class DesktopHub : Hub<IDesktopHubClient>
 
     public Task<Result> ReceiveUnattendedSessionInfo(Guid unattendedSessionId, string accessKey, string machineName, string requesterName, string organizationName)
     {
-        if (_sessionCache.TryGetValue($"{unattendedSessionId}", out var existingSession) &&
-            !string.IsNullOrWhiteSpace(existingSession.AccessKey) &&
-            accessKey != existingSession.AccessKey)
+        // Unattended sessions are always created by the server first, along with
+        // the access key that gets sent to the agent.
+        if (!_sessionCache.TryGetValue($"{unattendedSessionId}", out var existingSession) ||
+            string.IsNullOrWhiteSpace(existingSession.AccessKey) ||
+            string.IsNullOrWhiteSpace(accessKey) ||
+            !CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(accessKey),
+                Encoding.UTF8.GetBytes(existingSession.AccessKey)))
         {
             _logger.LogWarning(
-                "A desktop session tried to take over an existing session, " +
-                "but the access key didn't match.");
-            var result = Result.Fail("SessionId already exists on the server.");
-            return Task.FromResult(result);
+                "A desktop process tried to join session {sessionId}, but the session " +
+                "doesn't exist or the access key didn't match.",
+                unattendedSessionId);
+            return Task.FromResult(Result.Fail("Session not found or access key is incorrect."));
         }
 
-        SessionInfo = _sessionCache.GetOrAdd($"{unattendedSessionId}", (key) => SessionInfo);
+        SessionInfo = existingSession;
 
         SessionInfo.Mode = RemoteControlMode.Unattended;
         SessionInfo.DesktopConnectionId = Context.ConnectionId;
         SessionInfo.StartTime = DateTimeOffset.Now;
         SessionInfo.UnattendedSessionId = unattendedSessionId;
-        SessionInfo.AccessKey = accessKey;
         SessionInfo.MachineName = machineName;
         SessionInfo.RequesterName = requesterName;
         SessionInfo.OrganizationName = organizationName;

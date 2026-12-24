@@ -151,6 +151,7 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
                 _logger.LogInformation("Connected to server.");
 
                 var device = await _deviceInfoService.CreateDevice(_connectionInfo.DeviceID, _connectionInfo.OrganizationID);
+                device.DeviceSecret = $"{_connectionInfo.DeviceSecret}";
 
                 var result = await _hubConnection.InvokeAsync<bool>("DeviceCameOnline", device);
 
@@ -179,7 +180,7 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
                 _heartbeatTimer.Elapsed += HeartbeatTimer_Elapsed;
                 _heartbeatTimer.Start();
 
-                await _hubConnection.SendAsync("CheckForPendingSriptRuns");
+                await _hubConnection.SendAsync("CheckForPendingScriptRuns");
                 await _hubConnection.SendAsync("CheckForPendingRemoteControlSessions");
 
                 break;
@@ -585,6 +586,7 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
         await _updater.CheckForUpdates();
 
         var device = await _deviceInfoService.CreateDevice(_connectionInfo.DeviceID, $"{_connectionInfo.OrganizationID}");
+        device.DeviceSecret = $"{_connectionInfo.DeviceSecret}";
 
         if (!await _hubConnection.InvokeAsync<bool>("DeviceCameOnline", device))
         {

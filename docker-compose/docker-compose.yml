@@ -1,5 +1,3 @@
-version: '3.4'
-
 networks:
   remotely:
     name: remotely-network
@@ -11,13 +9,19 @@ networks:
 
 services:
   remotely:
-    image: immybot/remotely:latest
+    image: ghcr.io/tbertha35/remotely:latest
     container_name: remotely
     volumes:
       - /var/www/remotely:/app/AppData
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
-      - "5000:5000"
+      # Only reachable from this machine.  Your reverse proxy provides HTTPS and forwards to it.
+      # If the proxy runs on a different machine, change this to "5000:5000".
+      - "127.0.0.1:5000:5000"
     networks:
       - remotely
     environment:
@@ -35,7 +39,7 @@ services:
       # The Docker gateway will be used in Forwarded Headers, which is necessary to
       # to correctly determine request hostname and scheme within the app.  If you change
       # the network config, you must update this value as well.
-      - Remotely_ApplicationOptions__DockerGateway=172.28.0.1
+      - Remotely_ApplicationOptions__DockerGatewayIp=172.28.0.1
       # This path shouldn't be changed.  It points to the Docker volume.
       - Remotely_ConnectionStrings__SQLite=Data Source=/app/AppData/Remotely.db
       # If using SQL Server, change the connection string to point to your SQL Server instance.

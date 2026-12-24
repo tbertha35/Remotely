@@ -128,9 +128,10 @@ public class UpdaterLinux : IUpdater
 
             _logger.LogInformation("Service Updater: Downloading install package.");
 
-            var zipPath = Path.Combine(Path.GetTempPath(), "RemotelyUpdate.zip");
+            var updateDir = PrivateDirectory.Create();
+            var zipPath = Path.Combine(updateDir, "RemotelyUpdate.zip");
 
-            var installerPath = Path.Combine(Path.GetTempPath(), "RemotelyUpdate.sh");
+            var installerPath = Path.Combine(updateDir, "RemotelyUpdate.sh");
 
             string platform;
 

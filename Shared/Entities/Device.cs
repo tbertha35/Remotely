@@ -34,6 +34,14 @@ public class Device
     [Sortable]
     [Display(Name = "Device Name")]
     public string? DeviceName { get; set; }
+
+    /// <summary>
+    /// SHA-256 hash of the secret that the agent uses to prove its identity.
+    /// </summary>
+    [JsonIgnore]
+    [StringLength(64)]
+    public string? DeviceSecretHash { get; set; }
+
     public List<Drive>? Drives { get; set; }
 
     [Key]
@@ -81,6 +89,7 @@ public class Device
     [JsonIgnore]
     public List<ScriptSchedule> ScriptSchedules { get; set; } = new();
 
+    [JsonIgnore]
     public string? ServerVerificationToken { get; set; }
 
     [StringLength(200)]

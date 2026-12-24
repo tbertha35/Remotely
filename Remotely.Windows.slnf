@@ -1,0 +1,16 @@
+{
+  "solution": {
+    "path": "Remotely.sln",
+    "projects": [
+      "Agent\\Agent.csproj",
+      "Desktop.Native\\Desktop.Native.csproj",
+      "Desktop.Shared\\Desktop.Shared.csproj",
+      "Desktop.UI\\Desktop.UI.csproj",
+      "Desktop.Win\\Desktop.Win.csproj",
+      "Server\\Server.csproj",
+      "Shared\\Shared.csproj",
+      "Tests\\Server.Tests\\Server.Tests.csproj",
+      "Tests\\Shared.Tests\\Shared.Tests.csproj"
+    ]
+  }
+}

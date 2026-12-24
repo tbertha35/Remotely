@@ -209,6 +209,14 @@
                 <ValidationMessage For="() => Input.RemoteControlNotifyUser" />
             </div>
             <div class="form-group">
+                <label>Allow New Devices to Enroll</label>
+                <br />
+                <InputCheckbox @bind-Value="Input.AllowDeviceEnrollment" autocomplete="off" />
+                <br />
+                <small>Turn this off after adding all your devices.</small>
+                <ValidationMessage For="() => Input.AllowDeviceEnrollment" />
+            </div>
+            <div class="form-group">
                 <label>Require Authentication on Remote Control Page</label>
                 <br />
                 <InputCheckbox @bind-Value="Input.RemoteControlRequiresAuthentication" autocomplete="off" />

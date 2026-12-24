@@ -32,6 +32,7 @@ public class ExpiringTokenFilter : ActionFilterAttribute, IAsyncAuthorizationFil
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error while authorizing expiring token.");
+            context.Result = new UnauthorizedResult();
         }
     }
 

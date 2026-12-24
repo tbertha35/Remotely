@@ -3,10 +3,12 @@ using Bitbound.SimpleMessenger;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -22,6 +24,7 @@ using Remotely.Shared.Entities;
 using Remotely.Shared.Services;
 using Serilog;
 using System.Net;
+using System.Threading.RateLimiting;
 using RatePolicyNames = Remotely.Server.RateLimiting.PolicyNames;
 using Remotely.Server.Filters;
 
@@ -85,8 +88,12 @@ using AppDb appDb = dbProvider switch
     _ => throw new InvalidOperationException($"Invalid DBProvider: {dbProvider}")
 };
 
-await appDb.Database.MigrateAsync();
-var settings = await appDb.GetAppSettings();
+// The "dotnet ef" tools run this code too, before the database is up to date.
+if (!EF.IsDesignTime)
+{
+    await appDb.Database.MigrateAsync();
+}
+var settings = EF.IsDesignTime ? new SettingsModel() : await appDb.GetAppSettings();
 
 ConfigureSerilog(builder, settings);
 
@@ -108,6 +115,9 @@ services.AddIdentityCore<RemotelyUser>(options =>
 {
     options.Stores.MaxLengthForKeys = 128;
     options.Password.RequireNonAlphanumeric = false;
+    options.Password.RequiredLength = 12;
+    options.Lockout.MaxFailedAccessAttempts = 10;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
 })
     .AddEntityFrameworkStores<AppDb>()
     .AddSignInManager()
@@ -137,6 +147,14 @@ services.AddAuthorization(options =>
 });
 
 services.AddDatabaseDeveloperPageExceptionFilter();
+
+// Keep the keys with the rest of the app data, so replacing the container
+// doesn't sign everyone out.
+services
+    .AddDataProtection()
+    .SetApplicationName("Remotely")
+    .PersistKeysToFileSystem(new DirectoryInfo(
+        Path.Combine(builder.Environment.ContentRootPath, "AppData", "DataProtectionKeys")));
 
 if (settings.UseHttpLogging)
 {
@@ -197,10 +215,35 @@ services.AddSignalR(options =>
     {
         options.PayloadSerializerOptions.PropertyNameCaseInsensitive = true;
     })
-    .AddMessagePackProtocol();
+    .AddMessagePackProtocol()
+    .AddHubOptions<AgentHub>(options => options.AddFilter<AgentHubFilter>())
+    .AddHubOptions<ViewerHub>(options => options.AddFilter<ViewerHubFilter>());
 
 services.AddRateLimiter(options =>
 {
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    // Slows down password and 2FA guessing, on top of the per-account lockout.
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        var path = context.Request.Path;
+        var isCredentialRequest =
+            HttpMethods.IsPost(context.Request.Method) &&
+            (path.StartsWithSegments("/Account") ||
+             path.StartsWithSegments("/api/Login") ||
+             path.StartsWithSegments("/api/RemoteControl"));
+
+        return isCredentialRequest ?
+            RateLimitPartition.GetFixedWindowLimiter(
+                $"{context.Connection.RemoteIpAddress}",
+                _ => new FixedWindowRateLimiterOptions()
+                {
+                    PermitLimit = 20,
+                    Window = TimeSpan.FromMinutes(1)
+                }) :
+            RateLimitPartition.GetNoLimiter(string.Empty);
+    });
+
     options.AddConcurrencyLimiter(RatePolicyNames.AgentUpdateDownloads, clOptions =>
     {
         clOptions.QueueLimit = int.MaxValue;
@@ -248,7 +291,11 @@ services.AddSingleton<ILogsManager, LogsManager>();
 services.AddScoped<IThemeProvider, ThemeProvider>();
 services.AddScoped<IChatSessionStore, ChatSessionStore>();
 services.AddScoped<ITerminalStore, TerminalStore>();
+services.AddScoped<IViewerAuthorizer, ViewerAuthorizer>();
 services.AddScoped<ViewerAuthorizationFilter>();
+services.AddScoped<ViewerHubFilter>();
+services.AddSingleton<AgentHubFilter>();
+services.AddTransient<IDeviceAuthenticator, DeviceAuthenticator>();
 services.AddSingleton(WeakReferenceMessenger.Default);
 services.AddSingleton<ISessionRecordingSink, SessionRecordingSink>();
 services.AddSingleton<IDesktopStreamCache, DesktopStreamCache>();
@@ -265,7 +312,15 @@ var app = builder.Build();
 
 app.UseForwardedHeaders();
 
-app.UseRateLimiter();
+app.Use((context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.XContentTypeOptions = "nosniff";
+    headers.XFrameOptions = "SAMEORIGIN";
+    // Viewer URLs contain access keys, so don't leak them to other sites.
+    headers["Referrer-Policy"] = "same-origin";
+    return next(context);
+});
 
 if (settings.UseHttpLogging)
 {
@@ -290,12 +345,18 @@ else
     }
 }
 
-app.UseSwagger();
-app.UseSwaggerUI();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 ConfigureStaticFiles();
 
 app.UseRouting();
+
+// Must come after routing for per-endpoint policies to apply.
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

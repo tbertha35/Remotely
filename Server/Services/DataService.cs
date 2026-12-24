@@ -50,6 +50,12 @@ public interface IDataService
 
     Task<Result> CreateUser(string userEmail, bool isAdmin, string organizationId);
 
+    /// <summary>
+    /// Saves the device's secret hash, creating the device if it doesn't exist.
+    /// Fails if the device already has a secret.
+    /// </summary>
+    Task<Result> EnrollDevice(string deviceId, string organizationId, string secretHash);
+
     Task DeleteAlert(Alert alert);
 
     Task DeleteAllAlerts(string orgId, string? userName = null);
@@ -568,7 +574,7 @@ public class DataService : IDataService
     {
         var fileContents = new byte[file.Length];
         using var stream = file.OpenReadStream();
-        await stream.ReadAsync(fileContents.AsMemory(0, (int)file.Length));
+        await stream.ReadExactlyAsync(fileContents);
 
         return await AddSharedFileImpl(file.Name, fileContents, file.ContentType, organizationId);
     }
@@ -741,6 +747,36 @@ public class DataService : IDataService
             _logger.LogError(ex, "Error while creating device for organization {id}.", options.OrganizationID);
             return Result.Fail<Device>("An error occurred while creating the device.");
         }
+    }
+
+    public async Task<Result> EnrollDevice(string deviceId, string organizationId, string secretHash)
+    {
+        using var dbContext = _appDbFactory.GetContext();
+
+        var device = await dbContext.Devices.FindAsync(deviceId);
+
+        if (device is null)
+        {
+            if (!await dbContext.Organizations.AnyAsync(x => x.ID == organizationId))
+            {
+                return Result.Fail("Organization does not exist.");
+            }
+
+            device = new Device()
+            {
+                ID = deviceId,
+                OrganizationID = organizationId
+            };
+            dbContext.Devices.Add(device);
+        }
+        else if (!string.IsNullOrWhiteSpace(device.DeviceSecretHash))
+        {
+            return Result.Fail("Device already has a secret.");
+        }
+
+        device.DeviceSecretHash = secretHash;
+        await dbContext.SaveChangesAsync();
+        return Result.Ok();
     }
 
     public async Task<Result> CreateUser(string userEmail, bool isAdmin, string organizationId)

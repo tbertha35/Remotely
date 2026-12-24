@@ -61,6 +61,10 @@ public class AppDb : IdentityDbContext
 
         builder.Entity<IdentityUser>().ToTable("RemotelyUsers");
 
+        // Passkeys aren't supported yet.  Without this, the DateTimeOffset loop at the
+        // end of this method would turn the type into an entity with no key.
+        builder.Ignore<IdentityPasskeyData>();
+
         builder.Entity<Organization>()
             .HasMany(x => x.Devices)
             .WithOne(x => x.Organization);

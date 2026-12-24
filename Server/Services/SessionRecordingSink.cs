@@ -52,6 +52,12 @@ public class SessionRecordingSink : ISessionRecordingSink
                 session.RequesterName :
                 "AnonymousUser";
 
+            // The name comes from the client, so it can't be trusted in a path.
+            viewerName = new string(viewerName
+                .Where(x => char.IsLetterOrDigit(x) || x is ' ' or '-' or '_')
+                .Take(50)
+                .ToArray());
+
             var fileName = $"{viewerName}_{DateTime.Now:yyyyMMdd_HHmmssfff}.webm";
 
             using var fs = new FileStream(Path.Combine(targetDir, fileName), FileMode.Create);

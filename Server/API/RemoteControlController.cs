@@ -138,6 +138,8 @@ public class RemoteControlController : ControllerBase
         var session = new RemoteControlSession()
         {
             UnattendedSessionId = sessionId,
+            AccessKey = accessKey,
+            Mode = RemoteControlMode.Unattended,
             UserConnectionId = HttpContext.Connection.Id,
             AgentConnectionId = serviceConnectionId,
             DeviceId = deviceID,

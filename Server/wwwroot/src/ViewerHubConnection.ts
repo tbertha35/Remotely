@@ -29,8 +29,12 @@ export class ViewerHubConnection {
             this.Connection.stop();
         }
 
+        // Links created by the API use a one-time password instead of a login.
+        const otp = new URLSearchParams(window.location.search).get("otp");
+        const hubUrl = otp ? `/hubs/viewer?otp=${encodeURIComponent(otp)}` : "/hubs/viewer";
+
         this.Connection = new signalR.HubConnectionBuilder()
-            .withUrl("/hubs/viewer")
+            .withUrl(hubUrl)
             .withHubProtocol(new signalR.protocols.msgpack.MessagePackHubProtocol())
             .configureLogging(signalR.LogLevel.Information)
             .build();

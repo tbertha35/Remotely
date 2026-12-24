@@ -1,17 +1,18 @@
 using Remotely.Server.Enums;
-using Remotely.Server.Filters;
 using Remotely.Server.Models;
 using Remotely.Server.Services;
 using Remotely.Shared.Interfaces;
 using Remotely.Shared.Models;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Remotely.Server.Hubs;
 
-[ServiceFilter(typeof(ViewerAuthorizationFilter))]
 public class ViewerHub : Hub<IViewerHubClient>
 {
+    private const int MaxFailedRequests = 5;
+
     private readonly IHubContext<DesktopHub, IDesktopHubClient> _desktopHub;
     private readonly IHubContext<AgentHub, IAgentHubClient> _agentHub;
     private readonly IDataService _dataService;
@@ -204,11 +205,11 @@ public class ViewerHub : Hub<IViewerHubClient>
 
         if (!_desktopSessionCache.TryGetValue(sessionId, out var session))
         {
-            return Result.Fail("Session ID not found.");
+            return FailRequest("Session ID not found.");
         }
 
         if (session.Mode == RemoteControlMode.Unattended &&
-            accessKey != session.AccessKey)
+            !IsAccessKeyValid(accessKey, session.AccessKey))
         {
             _logger.LogError("Access key does not match for unattended session.  " +
                 "Session ID: {sessionId}.  " +
@@ -217,7 +218,7 @@ public class ViewerHub : Hub<IViewerHubClient>
                 sessionId,
                 requesterName,
                 Context.ConnectionId);
-            return Result.Fail("Authorization failed.");
+            return FailRequest("Authorization failed.");
         }
 
         SessionInfo = session;
@@ -290,6 +291,14 @@ public class ViewerHub : Hub<IViewerHubClient>
     {
         try
         {
+            var settings = await _dataService.GetSettings();
+            if (!settings.EnableRemoteControlRecording ||
+                !SessionInfo.ViewerList.Contains(Context.ConnectionId))
+            {
+                _logger.LogWarning("Session recording rejected for connection {connectionId}.", Context.ConnectionId);
+                return;
+            }
+
             await _sessionRecordingSink.SinkWebmStream(webmStream, SessionInfo);
         }
         catch (OperationCanceledException)
@@ -300,6 +309,33 @@ public class ViewerHub : Hub<IViewerHubClient>
         {
             _logger.LogError(ex, "Error while storing session recording for stream {streamId}.", SessionInfo.StreamId);
         }
+    }
+
+    private static bool IsAccessKeyValid(string providedKey, string expectedKey)
+    {
+        return
+            !string.IsNullOrWhiteSpace(providedKey) &&
+            !string.IsNullOrWhiteSpace(expectedKey) &&
+            CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(providedKey),
+                Encoding.UTF8.GetBytes(expectedKey));
+    }
+
+    /// <summary>
+    /// Disconnects callers that keep guessing session IDs or access keys.
+    /// </summary>
+    private Result FailRequest(string reason)
+    {
+        var failures = Context.Items.TryGetValue(nameof(MaxFailedRequests), out var value) && value is int count ?
+            count + 1 :
+            1;
+        Context.Items[nameof(MaxFailedRequests)] = failures;
+
+        if (failures >= MaxFailedRequests)
+        {
+            Context.Abort();
+        }
+        return Result.Fail(reason);
     }
 
 }

@@ -128,9 +128,10 @@ public class UpdaterWin : IUpdater
 
             _logger.LogInformation("Service Updater: Downloading install package.");
 
-            var zipPath = Path.Combine(Path.GetTempPath(), "RemotelyUpdate.zip");
+            var updateDir = PrivateDirectory.Create();
+            var zipPath = Path.Combine(updateDir, "RemotelyUpdate.zip");
 
-            var installerPath = Path.Combine(Path.GetTempPath(), "Install-Remotely.ps1");
+            var installerPath = Path.Combine(updateDir, "Install-Remotely.ps1");
             var platform = Environment.Is64BitOperatingSystem ? "x64" : "x86";
 
             await _updateDownloader.DownloadFile(
@@ -146,7 +147,7 @@ public class UpdaterWin : IUpdater
             Process.Start(
                 "powershell.exe", 
                 $"-ExecutionPolicy Bypass -File \"{installerPath}\" -Path \"{zipPath}\" " +
-                    $"-OrganizationId {connectionInfo.OrganizationID} -ServerUrl {connectionInfo.Host}");
+                    $"-OrganizationId \"{connectionInfo.OrganizationID}\" -ServerUrl \"{connectionInfo.Host}\"");
         }
         catch (WebException ex) when (ex.Status == WebExceptionStatus.Timeout)
         {

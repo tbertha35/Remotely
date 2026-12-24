@@ -1,175 +1,95 @@
-# IMPORTANT:
-# 1. The Server Runtime Identifier determines the target operating system
-# for which to build the server.  The default "linux-x64" will usually work
-# for most Linux-based operating systems.  You can see a full list at
-# https://docs.microsoft.com/en-us/dotnet/core/rid-catalog.
-
-# 2. You'll want to keep your fork updated so you can build the latest
-# changes.  On the GitHub page for your repo, you'll see a message that says,
-# "This branch is ## commits behind lucent-sea:master."
-#
-# Click the "Pull request" link next to it.
-#
-# On the next page click the "switching the base" link.  Now it's pulling from
-# my repo into yours.  Create and complete the pull request to update your repo.
-#
-# Once your branch has been updated, you can run this workflow again
-# to build the latest version.
-
+# Builds the clients and server from this repo, then publishes the Docker
+# image to ghcr.io/<owner>/remotely.  Start it from the Actions tab.
 name: Build
 
 on:
   workflow_dispatch:
-    inputs:
-      rid:
-        description: 'Server Runtime Identifier'     
-        required: false
-        default: "linux-x64"
+
+permissions:
+  contents: read
 
 jobs:
-
-  build-mac:
-  
-    runs-on: macos-10.15
-  
+  # The Windows clients can only be built on Windows.
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v3.5.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
+          persist-credentials: false
 
-      - name: Install .NET Core
-        uses: actions/setup-dotnet@v3.0.3
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 7
-        
-      - name: Setup NuGet.exe for use with actions
-        uses: NuGet/setup-nuget@v1.2.0
+          dotnet-version: 10.0.x
 
-      - name: Set current version
+      - name: Test
+        run: |
+          dotnet test Tests/Server.Tests/Server.Tests.csproj
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet test Tests/Shared.Tests/Shared.Tests.csproj
+
+      - name: Set version
+        id: version
         shell: pwsh
         run: |
-          $VersionString = git show -s --format=%ci
-          $VersionDate = [DateTimeOffset]::Parse($VersionString)
+          $Date = [DateTimeOffset]::Parse((git show -s --format=%ci))
+          "version=$($Date.ToString('yyyy.MM.dd.HHmm'))" >> $env:GITHUB_OUTPUT
 
-          $CurrentVersion = $VersionDate.ToString("yyyy.MM.dd.HHmm")
+      - name: Publish clients
+        shell: powershell
+        run: .\Utilities\Publish.ps1 -CurrentVersion "${{ steps.version.outputs.version }}"
 
-          echo "CurrentVersion=$CurrentVersion" >> $env:GITHUB_ENV
-
-          Write-Host "Setting current version to $CurrentVersion."
-
-      - name: Publish macOS x64 Agent
+      - name: Publish server
         shell: pwsh
         run: |
-          $VersionString = git show -s --format=%ci
-          $VersionDate = [DateTimeOffset]::Parse($VersionString)
+          $Version = "${{ steps.version.outputs.version }}"
+          dotnet publish Server/Server.csproj -c Release -r linux-x64 --no-self-contained -o Server/bin/publish /p:Version=$Version /p:FileVersion=$Version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($File in "Remotely-Win-x64.zip", "Remotely-Win-x86.zip", "Win-x64/Remotely_Desktop.exe") {
+            if (!(Test-Path "Server/bin/publish/wwwroot/Content/$File")) { throw "$File is missing from the server output." }
+          }
 
-          $CurrentVersion = $VersionDate.ToString("yyyy.MM.dd.HHmm")
-          
-          Write-Host "Publishing agent with version $CurrentVersion"
-          dotnet publish /p:Version=$CurrentVersion /p:FileVersion=$CurrentVersion --runtime osx-x64 --self-contained --configuration Release --output "./Agent/bin/publish/" "./Agent/"
-          Compress-Archive -Path "./Agent/bin/publish/*" -DestinationPath "./Agent/bin/Remotely-MacOS-x64.zip" -Force
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ./Agent/bin/Remotely-MacOS-x64.zip
-          name: Mac-Agent-x64
-     
-  build-windows:
+          name: server
+          path: Server/bin/publish
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
 
-    runs-on: windows-latest  # For a list of available runner types, refer to
-                             # https://help.github.com/en/actions/reference/workflow-syntax-for-github-actions#jobsjob_idruns-on
-    needs: build-mac
-
-    env:
-      Solution_Name: Remotely.sln      
-      Configuration: Release
-      PfxBase64: ${{ secrets.BASE64_ENCODED_PFX }}
-      PfxKey: ${{ secrets.PFX_KEY }}
-      ServerUrl: ${{ github.event.inputs.serverUrl }}
-
+  docker:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
     steps:
-       
-    - name: Checkout
-      uses: actions/checkout@v3.5.2
-      with:
-        # Comment out the below 'repository' line if you want to build from
-        # your fork instead of the author's.
-        repository: immense/Remotely
-        submodules: recursive
-        fetch-depth: 0
-        
-    # Install the .NET Core workload
-    - name: Install .NET Core
-      uses: actions/setup-dotnet@v3.0.3
-      with:
-        dotnet-version: 7
-      
-    # Add  MSBuild to the PATH: https://github.com/microsoft/setup-msbuild
-    - name: Setup MSBuild.exe
-      uses: microsoft/setup-msbuild@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-    # Execute all unit tests in the solution
-    - name: Execute unit tests
-      run: dotnet test
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server
+          path: Server/bin/publish
 
-    # Restore the application to populate the obj folder with RuntimeIdentifiers
-    - name: Restore the application
-      run: msbuild $env:Solution_Name /t:Restore /p:Configuration=$env:Configuration
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-    # Decode the base 64 encoded pfx and save the Signing_Certificate
-    - name: Decode the pfx
-      run: |
-        if (!($env:PfxBase64)) {
-          echo "Skipping cert signing because Base64_Encoded_Pfx secret is missing."
-          return
-        }
-        
-        echo "Creating Pfx for signing assemblies."
-        
-        $pfx_cert_byte = [System.Convert]::FromBase64String($env:PfxBase64)
-        $certificatePath = Join-Path -Path $env:GITHUB_WORKSPACE -ChildPath GitHubActionsWorkflow.pfx
-        echo "Writing file to $certificatePath."
-        [IO.File]::WriteAllBytes($certificatePath, $pfx_cert_byte)
-    
-    # Store the assembly version in an environment variable
-    - name: Set current version
-      shell: powershell
-      run: |
-        $VersionString = git show -s --format=%ci
-        $VersionDate = [DateTimeOffset]::Parse($VersionString)
-        
-        $CurrentVersion = $VersionDate.ToString("yyyy.MM.dd.HHmm")
-        
-        echo "CurrentVersion=$CurrentVersion" >> $env:GITHUB_ENV
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-        Write-Host "Setting current version to $CurrentVersion."
-        
-        
-    - name: Download macOS x64 Agent
-      uses: actions/download-artifact@v2.1.1
-      with:
-        name: Mac-Agent-x64
-        path: ./Server/wwwroot/Content/
-
-    # Run the Publish script to build clients and server.
-    - name: Run Publish script
-      shell: powershell
-      run: |
-        .\Utilities\Publish.ps1 -CertificatePath "$env:GITHUB_WORKSPACE\GitHubActionsWorkflow.pfx" -CertificatePassword $env:PfxKey -CurrentVersion $env:CurrentVersion -RID ${{ github.event.inputs.rid }} -OutDir "$env:GITHUB_WORKSPACE\publish"
-        
-    # Upload build artifact to be deployed from Ubuntu runner
-    - name: Upload build artifact
-      uses: actions/upload-artifact@v3.1.2
-      with:
-        path: ./publish/
-        name: Server
-    
-
-    # Remove the pfx
-    - name: Remove the pfx
-      run: |
-        if (Test-Path "$env:GITHUB_WORKSPACE\GitHubActionsWorkflow.pfx") {
-          Remove-Item -path "$env:GITHUB_WORKSPACE\GitHubActionsWorkflow.pfx"
-        }
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Server/Dockerfile
+          push: true
+          pull: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/remotely:${{ needs.build.outputs.version }}
+            ghcr.io/${{ github.repository_owner }}/remotely:latest
