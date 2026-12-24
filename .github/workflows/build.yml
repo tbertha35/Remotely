@@ -37,9 +37,25 @@ jobs:
           $Date = [DateTimeOffset]::Parse((git show -s --format=%ci))
           "version=$($Date.ToString('yyyy.MM.dd.HHmm'))" >> $env:GITHUB_OUTPUT
 
+      # Built into the agents, so they only accept updates signed with the matching private key.
+      - name: Get update public key
+        shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          $PublicKey = dotnet run Utilities/SignUpdates.cs -- public-key
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "UPDATE_PUBLIC_KEY=$($PublicKey | Select-Object -Last 1)" >> $env:GITHUB_ENV
+
       - name: Publish clients
         shell: powershell
         run: .\Utilities\Publish.ps1 -CurrentVersion "${{ steps.version.outputs.version }}"
+
+      - name: Sign updates
+        shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: dotnet run Utilities/SignUpdates.cs -- sign Server/wwwroot/Content "${{ steps.version.outputs.version }}"
 
       - name: Publish server
         shell: pwsh
@@ -47,7 +63,7 @@ jobs:
           $Version = "${{ steps.version.outputs.version }}"
           dotnet publish Server/Server.csproj -c Release -r linux-x64 --no-self-contained -o Server/bin/publish /p:Version=$Version /p:FileVersion=$Version
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          foreach ($File in "Remotely-Win-x64.zip", "Win-x64/Remotely_Desktop.exe") {
+          foreach ($File in "Remotely-Win-x64.zip", "Remotely-Win-x64.json", "Remotely-Linux.json", "Win-x64/Remotely_Desktop.exe") {
             if (!(Test-Path "Server/bin/publish/wwwroot/Content/$File")) { throw "$File is missing from the server output." }
           }
 

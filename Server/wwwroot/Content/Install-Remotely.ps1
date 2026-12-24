@@ -142,12 +142,6 @@ function New-PrivateDirectory {
 
 function Install-Remotely {
 	$WorkDir = New-PrivateDirectory
-	$HeadResponse = Invoke-WebRequest -Uri "$HostName/Content/Remotely-Win-$Platform.zip" -Method Head -UseBasicParsing
-	$ETag = $HeadResponse.Headers["ETag"]
-	if (!$Etag) {
-		Write-Log "Failed to get ETag from server.  Aborting install."
-		Do-Exit
-	}
 
 	if ((Test-Path -Path "$InstallPath") -and (Test-Path -Path "$InstallPath\ConnectionInfo.json")) {
 		$ConnectionInfo = Get-Content -Path "$InstallPath\ConnectionInfo.json" | ConvertFrom-Json
@@ -212,8 +206,6 @@ function Install-Remotely {
 	New-Item -ItemType File -Path "$InstallPath\ConnectionInfo.json" -Value (ConvertTo-Json -InputObject $ConnectionInfo) -Force
 	# This file holds the secret that identifies this device, so block standard users from reading it.
 	& icacls.exe "$InstallPath\ConnectionInfo.json" /inheritance:r /grant "*S-1-5-18:F" "*S-1-5-32-544:F" | Out-Null
-
-	New-Item -ItemType File -Path "$InstallPath\etag.txt" -Value $ETag -Force
 
 	if ($DeviceAlias -or $DeviceGroup) {
 		$DeviceSetupOptions = @{

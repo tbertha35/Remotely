@@ -87,7 +87,6 @@ public class Program
 
         services.AddSingleton<IAgentHubConnection, AgentHubConnection>();
         services.AddSingleton<ICpuUtilizationSampler, CpuUtilizationSampler>();
-        services.AddSingleton<IWakeOnLanService, WakeOnLanService>();
         services.AddHostedService(services => services.GetRequiredService<ICpuUtilizationSampler>());
         services.AddSingleton<IChatClientService, ChatClientService>();
         services.AddTransient<IPsCoreShell, PsCoreShell>();

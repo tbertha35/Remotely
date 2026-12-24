@@ -2,13 +2,9 @@
 
 ## Security
 
+- [ ] Do a full trial run on a spare setup: the Docker image, the Windows installer, a remote control session, quick support, and an update.
 - [ ] Add separate permissions for the terminal, scripts, and scheduled scripts, so access to a device doesn't automatically include them.
 - [ ] Sign the Windows clients. Unsigned files can be blocked by Smart App Control and trigger SmartScreen warnings.
-- [ ] Have agents verify the signature of updates before installing them.
-
-- [ ] Add a Content Security Policy, so injected scripts are blocked even if a page has a bug.
-- [ ] Encrypt the SMTP password that's saved in the database.
-- [ ] Update the bundled browser libraries.
 
 ## Linux
 
@@ -18,5 +14,3 @@
 ## Undecided
 
 - [ ] Rebrand this fork, or keep the branding feature.
-- [ ] Keep or remove session recording.
-- [ ] Keep or remove Wake-on-LAN.

@@ -4,7 +4,6 @@ import { RemoteControlMode } from "./Enums/RemoteControlMode.js";
 import { ClipboardWatcher } from "./ClipboardWatcher.js";
 import { DtoMessageHandler } from "./DtoMessageHandler.js";
 import { MessageSender } from "./MessageSender.js";
-import { SessionRecorder } from "./SessionRecorder.js";
 import { ApplyInputHandlers } from "./InputEventHandlers.js";
 import { ViewerHubConnection } from "./ViewerHubConnection.js";
 import { GetSettings, SetSettings } from "./SettingsService.js";
@@ -14,7 +13,6 @@ export const ViewerApp = {
     MessageSender: new MessageSender(),
     ViewerHubConnection: new ViewerHubConnection(),
     DtoMessageHandler: new DtoMessageHandler(),
-    SessionRecorder: new SessionRecorder(),
     SessionId: queryString["sessionId"] ? decodeURIComponent(queryString["sessionId"]) : "",
     AccessKey: queryString["accessKey"] ? decodeURIComponent(queryString["accessKey"]) : "",
     RequesterName: queryString["requesterName"] ? decodeURIComponent(queryString["requesterName"]) : "",
@@ -73,4 +71,5 @@ export const ViewerApp = {
     }
 };
 window["ViewerApp"] = ViewerApp;
+window.addEventListener("load", () => ViewerApp.Init());
 //# sourceMappingURL=App.js.map

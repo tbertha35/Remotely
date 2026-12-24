@@ -21,6 +21,8 @@ public partial class ServerConfig : AuthComponentBase
     private string? _knownProxySelected;
     private string? _knownProxyToAdd;
 
+    // The page only shows that a password is saved.  It isn't sent to the browser.
+    private string _savedSmtpPassword = string.Empty;
     private bool _showAdminsOnly;
     private string? _trustedCorsOriginSelected;
     private string? _trustedCorsOriginToAdd;
@@ -86,6 +88,8 @@ public partial class ServerConfig : AuthComponentBase
         }
 
         Input = await DataService.GetSettings();
+        _savedSmtpPassword = Input.SmtpPassword;
+        Input.SmtpPassword = string.Empty;
 
         _userList.AddRange(DataService.GetAllUsersForServer().OrderBy(x => x.UserName));
     }
@@ -286,7 +290,19 @@ public partial class ServerConfig : AuthComponentBase
             Input.PublicUrl = publicUrl;
         }
 
+        if (string.IsNullOrWhiteSpace(Input.SmtpUserName))
+        {
+            // The password isn't used without a username.
+            _savedSmtpPassword = string.Empty;
+        }
+        else if (!string.IsNullOrEmpty(Input.SmtpPassword))
+        {
+            _savedSmtpPassword = Input.SmtpPassword;
+        }
+
+        Input.SmtpPassword = _savedSmtpPassword;
         await DataService.SaveSettings(Input);
+        Input.SmtpPassword = string.Empty;
         return true;
     }
 

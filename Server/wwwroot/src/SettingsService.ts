@@ -1,11 +1,7 @@
-﻿import { RemoteControlViewerOptions } from "./Interfaces/Dtos.js";
-import { Settings } from "./Interfaces/Settings.js";
+﻿import { Settings } from "./Interfaces/Settings.js";
 
 const defaultSettings = {
-    DisplayName: "",
-    ViewerOptions: {
-        ShouldRecordSession: false
-    } as RemoteControlViewerOptions
+    DisplayName: ""
 } as Settings;
 
 

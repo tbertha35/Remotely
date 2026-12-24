@@ -20,6 +20,28 @@ jobs:
       - name: Test Linux installer
         run: bash Tests/Installers/test-linux.sh
 
+  # Runs the published server in a real browser.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish server
+        run: dotnet publish Server/Server.csproj -c Release -o "$RUNNER_TEMP/server"
+
+      - name: Test in Chrome
+        working-directory: Tests/Browser
+        run: |
+          npm install --no-save --ignore-scripts playwright-core@1.66.1
+          node test.mjs "$RUNNER_TEMP/server"
+
   test:
     runs-on: windows-latest
     timeout-minutes: 30

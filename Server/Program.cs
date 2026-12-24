@@ -285,7 +285,6 @@ services.AddScoped<ViewerHubFilter>();
 services.AddSingleton<AgentHubFilter>();
 services.AddTransient<IDeviceAuthenticator, DeviceAuthenticator>();
 services.AddSingleton(WeakReferenceMessenger.Default);
-services.AddSingleton<ISessionRecordingSink, SessionRecordingSink>();
 services.AddSingleton<IDesktopStreamCache, DesktopStreamCache>();
 services.AddSingleton<IRemoteControlSessionCache, RemoteControlSessionCache>();
 services.AddSingleton<ISystemTime, SystemTime>();
@@ -300,11 +299,29 @@ var app = builder.Build();
 
 app.UseForwardedHeaders();
 
+// Only this site's own files can run as scripts.  Scripts that get injected into a page are blocked.
+// Styles are less strict, since the pages use style attributes.
+const string contentSecurityPolicy =
+    "default-src 'self'; " +
+    "script-src 'self'; " +
+    "style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data: blob:; " +
+    "font-src 'self' data:; " +
+    "object-src 'none'; " +
+    "base-uri 'self'; " +
+    "form-action 'self'; " +
+    "frame-ancestors 'self'";
+
 app.Use((context, next) =>
 {
     var headers = context.Response.Headers;
     headers.XContentTypeOptions = "nosniff";
     headers.XFrameOptions = "SAMEORIGIN";
+    // Development tools, such as hot reload and Swagger, use inline scripts.
+    if (!app.Environment.IsDevelopment())
+    {
+        headers.ContentSecurityPolicy = contentSecurityPolicy;
+    }
     // Viewer URLs contain access keys, so don't leak them to other sites.
     headers["Referrer-Policy"] = "same-origin";
     return next(context);
@@ -360,7 +377,8 @@ app.MapHub<AgentHub>("/hubs/service");
 app.MapControllers();
 
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    // The header above covers this.
+    .AddInteractiveServerRenderMode(options => options.ContentSecurityFrameAncestorsPolicy = null);
 
 app.MapAdditionalIdentityEndpoints();
 
@@ -368,6 +386,7 @@ using (var scope = app.Services.CreateScope())
 {
     var dataService = scope.ServiceProvider.GetRequiredService<IDataService>();
 
+    await dataService.ProtectSavedSmtpPassword();
     await dataService.SetAllDevicesNotOnline();
     await dataService.CleanupOldRecords();
 }

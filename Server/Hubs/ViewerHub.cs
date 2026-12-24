@@ -18,7 +18,6 @@ public class ViewerHub : Hub<IViewerHubClient>
     private readonly IHubContext<DesktopHub, IDesktopHubClient> _desktopHub;
     private readonly IHubContext<AgentHub, IAgentHubClient> _agentHub;
     private readonly IDataService _dataService;
-    private readonly ISessionRecordingSink _sessionRecordingSink;
     private readonly IRemoteControlSessionCache _desktopSessionCache;
     private readonly ILogger<ViewerHub> _logger;
     private readonly IDesktopStreamCache _streamCache;
@@ -28,7 +27,6 @@ public class ViewerHub : Hub<IViewerHubClient>
         IDesktopStreamCache streamCache,
         IHubContext<AgentHub, IAgentHubClient> agentHub,
         IHubContext<DesktopHub, IDesktopHubClient> desktopHub,
-        ISessionRecordingSink sessionRecordingSink,
         IDataService dataService,
         ILogger<ViewerHub> logger)
     {
@@ -37,7 +35,6 @@ public class ViewerHub : Hub<IViewerHubClient>
         _desktopHub = desktopHub;
         _agentHub = agentHub;
         _dataService = dataService;
-        _sessionRecordingSink = sessionRecordingSink;
         _logger = logger;
     }
 
@@ -151,15 +148,6 @@ public class ViewerHub : Hub<IViewerHubClient>
             signaler.EndSignal.Release();
             _logger.LogInformation("Streaming session ended for {sessionId}.", SessionInfo.StreamId);
         }
-    }
-
-    public async Task<RemoteControlViewerOptions> GetViewerOptions()
-    {
-        var settings = await _dataService.GetSettings();
-        return new RemoteControlViewerOptions()
-        {
-            ShouldRecordSession = settings.EnableRemoteControlRecording
-        };
     }
 
     public async Task InvokeCtrlAltDel()
@@ -297,30 +285,6 @@ public class ViewerHub : Hub<IViewerHubClient>
         }
 
         return Result.Ok();
-    }
-
-    public async Task StoreSessionRecording(IAsyncEnumerable<byte[]> webmStream)
-    {
-        try
-        {
-            var settings = await _dataService.GetSettings();
-            if (!settings.EnableRemoteControlRecording ||
-                !SessionInfo.ViewerList.Contains(Context.ConnectionId))
-            {
-                _logger.LogWarning("Session recording rejected for connection {connectionId}.", Context.ConnectionId);
-                return;
-            }
-
-            await _sessionRecordingSink.SinkWebmStream(webmStream, SessionInfo);
-        }
-        catch (OperationCanceledException)
-        {
-            _logger.LogInformation("Session recording stopped for stream {streamId}.", SessionInfo.StreamId);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error while storing session recording for stream {streamId}.", SessionInfo.StreamId);
-        }
     }
 
     private static bool IsAllowedInViewOnly(byte[] dtoWrapper)

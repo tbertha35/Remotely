@@ -1,4 +1,7 @@
-﻿using Remotely.Shared.Models;
+﻿using Microsoft.AspNetCore.DataProtection;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using Remotely.Shared.Models;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -160,6 +163,11 @@ public interface IDataService
 
     Task<bool> RemoveUserFromDeviceGroup(string orgId, string groupId, string userId);
 
+    /// <summary>
+    /// Encrypts the SMTP password if it was saved by a version that didn't.
+    /// </summary>
+    Task ProtectSavedSmtpPassword();
+
     Task ResetBranding(string organizationId);
 
     Task SaveSettings(SettingsModel settings);
@@ -189,20 +197,24 @@ public interface IDataService
 public class DataService : IDataService
 {
     private readonly IUserAccessTracker _accessTracker;
+    private const string ProtectedPrefix = "protected:";
     private readonly IAppDbFactory _appDbFactory;
     private readonly IHostEnvironment _hostEnvironment;
     private readonly ILogger<DataService> _logger;
     private readonly SemaphoreSlim _settingsLock = new(1, 1);
+    private readonly IDataProtector _smtpPasswordProtector;
 
     public DataService(
         IHostEnvironment hostEnvironment,
         IAppDbFactory appDbFactory,
         IUserAccessTracker accessTracker,
+        IDataProtectionProvider dataProtection,
         ILogger<DataService> logger)
     {
         _hostEnvironment = hostEnvironment;
         _appDbFactory = appDbFactory;
         _accessTracker = accessTracker;
+        _smtpPasswordProtector = dataProtection.CreateProtector("SmtpPassword");
         _logger = logger;
     }
 
@@ -1478,7 +1490,9 @@ public class DataService : IDataService
         try
         {
             using var dbContext = _appDbFactory.GetContext();
-            return await dbContext.GetAppSettings();
+            var settings = await dbContext.GetAppSettings();
+            settings.SmtpPassword = UnprotectSmtpPassword(settings.SmtpPassword);
+            return settings;
         }
         catch (Exception ex)
         {
@@ -1634,6 +1648,42 @@ public class DataService : IDataService
         await dbContext.SaveChangesAsync();
     }
 
+    public async Task ProtectSavedSmtpPassword()
+    {
+        await _settingsLock.WaitAsync();
+        try
+        {
+            using var dbContext = _appDbFactory.GetContext();
+            var record = await dbContext.KeyValueRecords.FindAsync(SettingsModel.DbKey);
+            if (string.IsNullOrWhiteSpace(record?.Value) ||
+                JsonNode.Parse(record.Value) is not JsonObject settings ||
+                (string?)settings[nameof(SettingsModel.SmtpPassword)] is not { Length: > 0 } password ||
+                password.StartsWith(ProtectedPrefix))
+            {
+                return;
+            }
+
+            settings[nameof(SettingsModel.SmtpPassword)] = ProtectSmtpPassword(password);
+            record.Value = settings.ToJsonString();
+            await dbContext.SaveChangesAsync();
+
+            if (dbContext.Database.IsRelational())
+            {
+                // Otherwise, the old value can stay in unused parts of the file.
+                await dbContext.Database.ExecuteSqlRawAsync("VACUUM");
+            }
+            _logger.LogInformation("The saved SMTP password is now encrypted.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error while encrypting the saved SMTP password.");
+        }
+        finally
+        {
+            _settingsLock.Release();
+        }
+    }
+
     public async Task SaveSettings(SettingsModel settings)
     {
         await _settingsLock.WaitAsync();
@@ -1650,7 +1700,9 @@ public class DataService : IDataService
                 await dbContext.KeyValueRecords.AddAsync(record);
                 await dbContext.SaveChangesAsync();
             }
-            record.Value = JsonSerializer.Serialize(settings);
+            var valueToSave = JsonSerializer.SerializeToNode(settings)!;
+            valueToSave[nameof(SettingsModel.SmtpPassword)] = ProtectSmtpPassword(settings.SmtpPassword);
+            record.Value = valueToSave.ToJsonString();
             await dbContext.SaveChangesAsync();
         }
         catch (Exception ex)
@@ -1887,5 +1939,31 @@ public class DataService : IDataService
             )
             .Select(x => x.Id)
             .ToArray();
+    }
+
+    private string ProtectSmtpPassword(string password)
+    {
+        return string.IsNullOrEmpty(password) ?
+            string.Empty :
+            ProtectedPrefix + _smtpPasswordProtector.Protect(password);
+    }
+
+    private string UnprotectSmtpPassword(string password)
+    {
+        if (!password.StartsWith(ProtectedPrefix))
+        {
+            return password;
+        }
+
+        try
+        {
+            return _smtpPasswordProtector.Unprotect(password[ProtectedPrefix.Length..]);
+        }
+        catch (CryptographicException ex)
+        {
+            _logger.LogError(ex,
+                "The SMTP password can't be decrypted, because its key is missing.  Enter it again on the Server Config page.");
+            return string.Empty;
+        }
     }
 }

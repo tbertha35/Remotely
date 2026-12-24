@@ -76,6 +76,4 @@ public interface IAgentHubClient
         string expiringToken);
 
     Task TriggerHeartbeat();
-
-    Task WakeDevice(string macAddress);
 }

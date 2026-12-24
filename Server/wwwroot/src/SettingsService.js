@@ -1,8 +1,5 @@
 const defaultSettings = {
-    DisplayName: "",
-    ViewerOptions: {
-        ShouldRecordSession: false
-    }
+    DisplayName: ""
 };
 export function GetSettings() {
     try {

@@ -11,7 +11,6 @@ using Remotely.Shared.Entities;
 using Remotely.Shared.Enums;
 using Remotely.Shared.Interfaces;
 using Remotely.Shared.Utilities;
-using System.Collections.Concurrent;
 
 namespace Remotely.Server.Hubs;
 
@@ -44,20 +43,6 @@ public interface ICircuitConnection
 
     Task UninstallAgents(string[] deviceIDs);
     Task UpdateTags(string deviceID, string tags);
-
-    /// <summary>
-    /// Sends a Wake-On-LAN request for the specified device to its peer devices.
-    /// Peer devices are those in the same group or the same public IP.
-    /// </summary>
-    /// <param name="device"></param>
-    Task<Result> WakeDevice(Device device);
-
-    /// <summary>
-    /// Sends a Wake-On-LAN request for the specified device to its peer devices.
-    /// Peer devices are those in the same group or the same public IP.
-    /// </summary>
-    /// <param name="devices"></param>
-    Task<Result> WakeDevices(Device[] devices);
 }
 
 public class CircuitConnection : CircuitHandler, ICircuitConnection
@@ -484,89 +469,6 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         }
     }
 
-    public async Task<Result> WakeDevice(Device device)
-    {
-        try
-        {
-            if (!_dataService.DoesUserHaveAccessToDevice(device.ID, User.Id))
-            {
-                return Result.Fail("Unauthorized.");
-            }
-
-            var availableDevices = _agentSessionCache
-                .GetAllDevices()
-                .Where(x =>
-                     x.OrganizationID == User.OrganizationID &&
-                    (x.DeviceGroupID == device.DeviceGroupID || x.PublicIP == device.PublicIP))
-                .ToArray();
-
-            await SendWakeCommand(device, availableDevices);
-
-            return Result.Ok();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error waking device {deviceId}.", device.ID);
-            return Result.Fail(ex);
-        }
-    }
-
-    public async Task<Result> WakeDevices(Device[] devices)
-    {
-        try
-        {
-            var deviceIds = devices.Select(x => x.ID).ToArray();
-            var filteredIds = _dataService.FilterDeviceIdsByUserPermission(deviceIds, User);
-            var filteredDevices = devices.Where(x => filteredIds.Contains(x.ID)).ToArray();
-
-            var availableDevices = _agentSessionCache
-                .GetAllDevices()
-                .Where(x => x.OrganizationID == User.OrganizationID);
-
-            var devicesByGroupId = new ConcurrentDictionary<string, List<Device>>();
-            var devicesByPublicIp = new ConcurrentDictionary<string, List<Device>>();
-
-            foreach (var device in availableDevices)
-            {
-                if (!string.IsNullOrWhiteSpace(device.DeviceGroupID))
-                {
-                    var group = devicesByGroupId.GetOrAdd(device.DeviceGroupID, key => new());
-                    group.Add(device);
-                    // We only need the device in one group.
-                    break;
-                }
-
-                if (!string.IsNullOrWhiteSpace(device.PublicIP))
-                {
-                    var group = devicesByPublicIp.GetOrAdd(device.PublicIP, key => new());
-                    group.Add(device);
-                }
-            }
-
-            foreach (var deviceToWake in filteredDevices)
-            {
-                if (!string.IsNullOrWhiteSpace(deviceToWake.DeviceGroupID) &&
-                    devicesByGroupId.TryGetValue(deviceToWake.DeviceGroupID, out var groupList))
-                {
-                    await SendWakeCommand(deviceToWake, groupList);
-                }
-
-                if (!string.IsNullOrWhiteSpace(deviceToWake.PublicIP) &&
-                    devicesByPublicIp.TryGetValue(deviceToWake.PublicIP, out var ipList))
-                {
-                    await SendWakeCommand(deviceToWake, ipList);
-                }
-
-            }
-            return Result.Ok();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error while waking devices.");
-            return Result.Fail(ex);
-        }
-    }
-
     private (bool canAccess, string connectionId) CanAccessDevice(string deviceId)
     {
         if (string.IsNullOrWhiteSpace(deviceId))
@@ -603,30 +505,6 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
             if (_agentSessionCache.TryGetConnectionId(device.ID, out var connectionId))
             {
                 yield return (device.ID, connectionId);
-            }
-        }
-    }
-
-
-    private async Task SendWakeCommand(Device deviceToWake, IEnumerable<Device> peerDevices)
-    {
-        foreach (var peerDevice in peerDevices)
-        {
-            foreach (var mac in deviceToWake.MacAddresses ?? Array.Empty<string>())
-            {
-                if (_agentSessionCache.TryGetConnectionId(peerDevice.ID, out var connectionId))
-                {
-                    _logger.LogInformation(
-                        "Sending wake command for device {deviceName} ({deviceId}) to " +
-                        "peer device {peerDeviceName} ({peerDeviceId}).  " +
-                        "Sender: {username}.",
-                        deviceToWake.DeviceName,
-                        deviceToWake.ID,
-                        peerDevice.DeviceName,
-                        peerDevice.ID,
-                        User.UserName);
-                    await _agentHubContext.Clients.Client(connectionId).WakeDevice(mac);
-                }
             }
         }
     }

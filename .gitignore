@@ -261,7 +261,6 @@ __pycache__/
 *.pyc
 
 /Server/Server.db
-/Server/Recordings/*
 /Server/ffmpeg.exe
 /Server/Properties/PublishProfiles
 *.msi
@@ -279,6 +278,8 @@ Server/wwwroot/Content/Win-x64/*
 Server/wwwroot/Content/Win-x86/*
 /Server/wwwroot/Content/*.exe
 /Server/wwwroot/Content/*.zip
+/Server/wwwroot/Content/*.json
+*.pem
 /Server/wwwroot/Content/*.appimage
 /Server/ScaffoldingReadMe.txt
 /Server/Remotely.db

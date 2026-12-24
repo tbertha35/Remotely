@@ -1,36 +1,38 @@
 {
-  "version": "1.0",
-  "defaultProvider": "cdnjs",
+  "version": "3.0",
+  "defaultProvider": "unpkg",
   "libraries": [
     {
-      "library": "microsoft-signalr@8.0.7",
-      "destination": "wwwroot/lib/microsoft-signalr/"
+      "library": "@microsoft/signalr@10.0.11",
+      "destination": "wwwroot/lib/microsoft-signalr/",
+      "fileMappings": [ { "root": "dist/browser", "files": [ "*" ] } ]
     },
     {
-      "library": "@msgpack/msgpack@3.0.0-beta2",
-      "destination": "wwwroot/lib/msgpack/",
-      "provider": "unpkg",
+      "library": "@microsoft/signalr-protocol-msgpack@10.0.11",
+      "destination": "wwwroot/lib/microsoft/signalr-protocol-msgpack/dist/browser/",
+      "fileMappings": [ { "root": "dist/browser", "files": [ "*" ] } ]
+    },
+    {
+      "library": "@msgpack/msgpack@3.1.3",
+      "destination": "wwwroot/lib/msgpack/dist.umd/",
+      "fileMappings": [ { "root": "dist.umd", "files": [ "*" ] } ]
+    },
+    {
+      "library": "@fortawesome/fontawesome-free@7.3.1",
+      "destination": "wwwroot/lib/fontawesome/",
       "files": [
-        "dist.es5+umd/msgpack.js",
-        "dist.es5+umd/msgpack.min.js",
-        "dist.es5+umd/msgpack.js.map",
-        "dist.es5+umd/msgpack.min.js.map"
+        "LICENSE.txt",
+        "css/all.min.css",
+        "webfonts/fa-brands-400.woff2",
+        "webfonts/fa-regular-400.woff2",
+        "webfonts/fa-solid-900.woff2",
+        "webfonts/fa-v4compatibility.woff2"
       ]
     },
     {
-      "provider": "unpkg",
-      "library": "@microsoft/signalr-protocol-msgpack@8.0.7",
-      "destination": "wwwroot/lib/microsoft/signalr-protocol-msgpack/",
-      "files": [
-        "dist/browser/signalr-protocol-msgpack.js",
-        "dist/browser/signalr-protocol-msgpack.js.map",
-        "dist/browser/signalr-protocol-msgpack.min.js",
-        "dist/browser/signalr-protocol-msgpack.min.js.map"
-      ]
-    },
-    {
-      "library": "font-awesome@6.5.2",
-      "destination": "wwwroot/lib/fontawesome/"
+      "library": "bootstrap@5.3.9",
+      "destination": "wwwroot/lib/bootstrap/",
+      "fileMappings": [ { "root": "dist/js", "files": [ "bootstrap.bundle.min.js", "bootstrap.bundle.min.js.map" ] } ]
     }
   ]
 }

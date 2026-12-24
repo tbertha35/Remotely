@@ -354,10 +354,10 @@ public class SecurityTests
         var cookies = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(x => x.Split(';')[0]));
         await using var viewer = _server.CreateHub("/hubs/viewer", cookies);
         await viewer.StartAsync();
-        Assert.IsNotNull(await viewer.InvokeAsync<object>("GetViewerOptions"));
+        await viewer.InvokeAsync("InvokeCtrlAltDel");
 
         _server.Services.GetRequiredService<IUserAccessTracker>().AccessChanged(await GetAdminId());
-        await Assert.ThrowsAsync<Exception>(() => viewer.InvokeAsync<object>("GetViewerOptions"));
+        await Assert.ThrowsAsync<Exception>(() => viewer.InvokeAsync("InvokeCtrlAltDel"));
     }
 
     [TestMethod]
@@ -386,7 +386,7 @@ public class SecurityTests
         await Assert.ThrowsAsync<Exception>(async () =>
         {
             await hub.StartAsync();
-            await hub.InvokeAsync<object>("GetViewerOptions");
+            await hub.InvokeAsync("InvokeCtrlAltDel");
         });
     }
 
@@ -395,7 +395,7 @@ public class SecurityTests
     {
         var otp = _server.Services.GetRequiredService<IOtpProvider>().GetOtp("pc1");
         await using var hub = await _server.StartHub($"/hubs/viewer?otp={otp}");
-        Assert.IsNotNull(await hub.InvokeAsync<object>("GetViewerOptions"));
+        await hub.InvokeAsync("InvokeCtrlAltDel");
     }
 
     [TestMethod]
@@ -433,19 +433,6 @@ public class SecurityTests
         Assert.IsFalse((await Join(id, "")).IsSuccess);
         Assert.IsFalse((await Join(id, "wrong")).IsSuccess);
         Assert.IsTrue((await Join(id, "the-key")).IsSuccess);
-    }
-
-    [TestMethod]
-    public async Task Recording_NameCannotEscapeRecordingsFolder()
-    {
-        var marker = $"evil{Guid.NewGuid():N}";
-        var sink = new SessionRecordingSink(NullLogger<SessionRecordingSink>.Instance);
-        await sink.SinkWebmStream(Chunks(), new RemoteControlSession() { RequesterName = $"../../{marker}" });
-
-        var root = AppDomain.CurrentDomain.BaseDirectory;
-        var file = Directory.GetFiles(root, $"*{marker}*", SearchOption.AllDirectories).Single();
-        StringAssert.StartsWith(file, SessionRecordingSink.RecordingsDirectory);
-        File.Delete(file);
     }
 
     [TestMethod]
@@ -493,6 +480,18 @@ public class SecurityTests
     }
 
     [TestMethod]
+    [DataRow("/")]
+    [DataRow("/Account/Login")]
+    [DataRow("/Viewer")]
+    public async Task Http_InjectedScriptsAreBlocked(string url)
+    {
+        using var client = _server.CreateHttpClient();
+        var policy = (await client.GetAsync(url)).Headers.GetValues("Content-Security-Policy").Single();
+        StringAssert.Contains(policy, "script-src 'self';");
+        StringAssert.Contains(policy, "object-src 'none'");
+    }
+
+    [TestMethod]
     public async Task Http_AdminCanDownloadScriptHistory()
     {
         using var client = _server.CreateHttpClient();
@@ -506,12 +505,6 @@ public class SecurityTests
         using var client = _server.CreateHttpClient();
         var html = await client.GetStringAsync("/Account/Register");
         Assert.IsFalse(html.Contains("Input.ConfirmPassword"));
-    }
-
-    private static async IAsyncEnumerable<byte[]> Chunks()
-    {
-        await Task.Yield();
-        yield return [1, 2, 3];
     }
 
     private static Task<System.Net.Http.HttpResponseMessage> Login(System.Net.Http.HttpClient client, string password) =>

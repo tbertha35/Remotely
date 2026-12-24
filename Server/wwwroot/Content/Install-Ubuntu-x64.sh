@@ -33,6 +33,14 @@ while [ $# -gt 0 ]; do
             UpdatePackagePath="$2"
             shift
             ;;
+        --organization)
+            Organization="$2"
+            shift
+            ;;
+        --server-url)
+            HostName="$2"
+            shift
+            ;;
     esac
     shift
 done
@@ -43,11 +51,7 @@ apt-get -y install curl wget unzip jq xclip openssl ca-certificates libicu-dev l
 
 command -v jq > /dev/null || fail "The jq package couldn't be installed."
 
-ETag=$(curl -fsS --head "$HostName/Content/Remotely-Linux.zip" | grep -i "^etag:" | cut -d' ' -f 2 | tr -d '\r')
-
-if [ -z "$ETag" ]; then
-    fail "ETag is empty."
-fi
+[ -n "$HostName" ] && [ -n "$Organization" ] || fail "The server URL or organization is missing."
 
 # mktemp creates a folder that only root can access, so other users can't swap the files.
 WorkDir=$(mktemp -d) || fail "Couldn't create a temporary folder."
@@ -94,8 +98,6 @@ chmod +x "$InstallDir/Desktop/Remotely_Desktop"
 # Create the file with its permissions first, so other users can never read the secret.
 install -m 600 /dev/null "$InstallDir/ConnectionInfo.json"
 echo "$ConnectionInfo" > "$InstallDir/ConnectionInfo.json"
-
-echo "$ETag" > "$InstallDir/etag.txt"
 
 echo "Creating service." | tee -a "$LogPath"
 

@@ -367,21 +367,4 @@ public partial class DeviceCard : AuthComponentBase
             await ParentFrame.Refresh();
         }
     }
-
-    private async Task WakeDevice()
-    {
-        var result = await CircuitConnection.WakeDevice(Device);
-        if (result.IsSuccess)
-        {
-            ToastService.ShowToast2(
-                $"Wake command sent to peer devices.", 
-                ToastType.Success);
-        }
-        else
-        {
-            ToastService.ShowToast2(
-                $"Wake command failed.  Reason: {result.Reason}", 
-                ToastType.Error);
-        }
-    }
 }

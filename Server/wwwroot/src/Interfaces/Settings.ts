@@ -1,6 +1,3 @@
-﻿import { RemoteControlViewerOptions } from "./Dtos.js";
-
-export interface Settings {
+﻿export interface Settings {
     DisplayName: string;
-    ViewerOptions: RemoteControlViewerOptions;
 }

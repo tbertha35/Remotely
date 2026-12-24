@@ -37,6 +37,11 @@
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
   </ItemGroup>
 
+  <!-- Set by the Build workflow.  Agents without a key don't install updates. -->
+  <ItemGroup Condition="'$(UPDATE_PUBLIC_KEY)' != ''">
+    <AssemblyMetadata Include="UpdatePublicKey" Value="$(UPDATE_PUBLIC_KEY)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Desktop.Native\Desktop.Native.csproj" />
     <ProjectReference Include="..\Shared\Shared.csproj" />

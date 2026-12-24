@@ -358,38 +358,4 @@ public partial class DevicesFrame : AuthComponentBase
             _sortDirection = ListSortDirection.Ascending;
         }
     }
-
-    private async Task WakeDevices()
-    {
-        EnsureUserSet();
-
-        var offlineDevices = DataService
-           .GetDevicesForUser(UserName)
-           .Where(x => !x.IsOnline);
-
-        if (_selectedGroupId == _deviceGroupNone)
-        {
-            offlineDevices = offlineDevices.Where(x => x.DeviceGroupID is null);
-        }
-
-        if (_selectedGroupId != _deviceGroupAll)
-        {
-            offlineDevices = offlineDevices.Where(x => x.DeviceGroupID == _selectedGroupId);
-        }
-
-        var result = await CircuitConnection.WakeDevices(offlineDevices.ToArray());
-
-        if (result.IsSuccess)
-        {
-            ToastService.ShowToast2(
-                $"Wake commands sent to peer devices.", 
-                ToastType.Success);
-        }
-        else
-        {
-            ToastService.ShowToast2(
-                $"Failed to send wake commands.  Reason: {result.Reason}", 
-                ToastType.Error);
-        }
-    }
 }

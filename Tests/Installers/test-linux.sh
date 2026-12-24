@@ -21,7 +21,6 @@ data = open(sys.argv[1], "rb").read()
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.send_response(200)
-        self.send_header("ETag", '"abc123"')
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
     def do_GET(self):
@@ -54,7 +53,6 @@ check .EnrollmentCode code1
 check '.DeviceID | length' 36
 id=$(sudo jq -r .DeviceID "$info")
 [ "$(sudo stat -c %a "$info")" = 600 ] || { echo "::error::Other users can read $info"; exit 1; }
-[ "$(cat /usr/local/bin/Remotely/etag.txt)" = '"abc123"' ]
 [ -x /usr/local/bin/Remotely/Remotely_Agent ]
 [ -x /usr/local/bin/Remotely/Desktop/Remotely_Desktop ]
 
@@ -62,7 +60,11 @@ echo "Update keeps the device's ID and secret"
 sudo jq '.DeviceSecret = "secret" | del(.EnrollmentCode)' "$info" > "$work/info.json"
 sudo cp "$work/info.json" "$info"
 cp "$work/Remotely-Linux.zip" "$work/update.zip"
-run "" --path "$work/update.zip"
+# The agent runs the copy from the update, which doesn't have the server's values filled in.
+sudo env "PATH=$work/bin:$PATH" bash "$root/Server/wwwroot/Content/Install-Ubuntu-x64.sh" \
+    --path "$work/update.zip" --organization "$org" --server-url http://127.0.0.1:5999
+check .Host http://127.0.0.1:5999
+check .OrganizationID "$org"
 check .DeviceID "$id"
 check .DeviceSecret secret
 check .EnrollmentCode null

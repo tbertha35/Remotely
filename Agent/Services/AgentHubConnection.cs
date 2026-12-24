@@ -44,7 +44,6 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
     private readonly IScriptingShellFactory _scriptingShellFactory;
     private readonly IUninstaller _uninstaller;
     private readonly IUpdater _updater;
-    private readonly IWakeOnLanService _wakeOnLanService;
     private ConnectionInfo? _connectionInfo;
     private Timer? _heartbeatTimer;
     private HubConnection? _hubConnection;
@@ -59,7 +58,6 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
         IUpdater updater,
         IDeviceInformationService deviceInfoService,
         IHttpClientFactory httpFactory,
-        IWakeOnLanService wakeOnLanService,
         IFileLogsManager fileLogsManager,
         IHostApplicationLifetime appLifetime,
         IScriptingShellFactory scriptingShellFactory,
@@ -73,7 +71,6 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
         _updater = updater;
         _deviceInfoService = deviceInfoService;
         _httpFactory = httpFactory;
-        _wakeOnLanService = wakeOnLanService;
         _logger = logger;
         _fileLogsManager = fileLogsManager;
         _appLifetime = appLifetime;
@@ -506,21 +503,6 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
         return Task.CompletedTask;
     }
 
-    public async Task WakeDevice(string macAddress)
-    {
-        try
-        {
-            _logger.LogInformation(
-                    "Received request to wake device with MAC address {macAddress}.",
-                    macAddress);
-            await _wakeOnLanService.WakeDevice(macAddress);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error while waking device.");
-        }
-    }
-
     private async Task<bool> CheckForServerMigration()
     {
         if (_connectionInfo is null || _hubConnection is null)
@@ -625,7 +607,6 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
 
         _hubConnection.On(nameof(TriggerHeartbeat), TriggerHeartbeat);
 
-        _hubConnection.On<string>(nameof(WakeDevice), WakeDevice);
     }
 
     private async Task<bool> VerifyServer()

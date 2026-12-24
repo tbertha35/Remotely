@@ -9,7 +9,6 @@ public class SettingsModel
     public bool AllowDeviceEnrollment { get; set; } = true;
     public List<string> BannedDevices { get; set; } = [];
     public double DataRetentionInDays { get; set; } = 90;
-    public bool EnableRemoteControlRecording { get; set; }
     public bool EnableWindowsEventLog { get; set; }
     public bool EnforceAttendedAccess { get; set; }
     public bool ForceClientHttps { get; set; }

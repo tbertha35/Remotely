@@ -119,7 +119,11 @@ if ($SignAssemblies) {
 }
 
 
-# Compress Agents.
+# Compress Agents.  Updates run the installer from the package, so it's covered by the signature.
+$Content = "$Root\Server\wwwroot\Content"
+Copy-Item -Path "$Content\Install-Remotely.ps1" -Destination "$Root\Agent\bin\publish\win-x64\"
+Copy-Item -Path "$Content\Install-Ubuntu-x64.sh", "$Content\Install-Manjaro-x64.sh" -Destination "$Root\Agent\bin\publish\linux-x64\"
+
 $PublishDir = "$Root\Agent\bin\publish\win-x64"
 Compress-Archive -Path "$PublishDir\*" -DestinationPath "$PublishDir\Remotely-Win-x64.zip" -Force
 Wait-ForExists -FilePath "$PublishDir\Remotely-Win-x64.zip"
